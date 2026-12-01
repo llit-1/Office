@@ -395,7 +395,8 @@ export default function UserEdit() {
       for (const warning of result.data?.nxWarnings ?? []) {
         notifications.show(warning, { severity: "warning", autoHideDuration: 8000 });
       }
-      navigate("/Users");
+      // остаёмся в карточке, сохранённое становится новой точкой отсчёта для «есть изменения»
+      reset(form);
     }
     else
       setSaveError(

@@ -180,7 +180,8 @@ describe("UserEdit", () => {
         }),
       ),
     );
-    expect(await screen.findByText("Список пользователей")).toBeVisible();
+    expect(await screen.findByText("Все изменения сохранены")).toBeVisible();
+    expect(screen.queryByText("Список пользователей")).not.toBeInTheDocument();
   });
 
   it("preserves group selection and edited fields through filtering and tabs", async () => {
@@ -255,7 +256,8 @@ describe("UserEdit", () => {
     expect(screen.getByLabelText("Логин *")).toHaveValue("petrova");
     expect(screen.queryByText("Список пользователей")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    expect(await screen.findByText("Список пользователей")).toBeVisible();
+    expect(await screen.findByText("Все изменения сохранены")).toBeVisible();
+    expect(screen.queryByText("Список пользователей")).not.toBeInTheDocument();
   });
 
   it("shows name and position from AD without letting them be edited", async () => {

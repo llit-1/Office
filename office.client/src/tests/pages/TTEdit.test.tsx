@@ -56,6 +56,14 @@ function mount(path = "/TT/Edit/point") {
     </Provider>,
   );
 }
+/** После сохранения карточка остаётся открытой и перечитывает точку с сервера. */
+async function savedInPlace() {
+  await waitFor(() =>
+    expect(api.get.mock.calls.filter(([url]) => url === "/TT/point")).toHaveLength(2),
+  );
+  expect(await screen.findByText("Все изменения сохранены")).toBeVisible();
+  expect(screen.queryByText("Список точек")).not.toBeInTheDocument();
+}
 beforeEach(() => {
   vi.clearAllMocks();
   api.get.mockResolvedValue({ ok: true, data: model });
@@ -67,7 +75,7 @@ describe("TT editing", () => {
     mount();
     fireEvent.click(await screen.findByLabelText("Доставка"));
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
     expect(show).toHaveBeenCalledWith(
       "Пользователь «petrov» не найден в NX, изменения применены только на портале.",
       { severity: "warning", autoHideDuration: 8000 },
@@ -84,7 +92,7 @@ describe("TT editing", () => {
     expect(screen.getByLabelText("Актуальность")).not.toBeChecked();
     fireEvent.click(screen.getByLabelText("Доставка"));
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
     expect(api.put).toHaveBeenCalledWith(
       "/TT/point",
       expect.objectContaining({ delivery: 0, actual: 0 }),
@@ -109,7 +117,7 @@ describe("TT editing", () => {
     expect(screen.getByLabelText("Доставка")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Отмена" })).toBeDisabled();
     complete({ ok: true });
-    await screen.findByText("Список точек");
+    await savedInPlace();
   });
   it("loads fields and saves normalized coordinates, phone, dates and inactive status", async () => {
     mount();
@@ -130,7 +138,7 @@ describe("TT editing", () => {
     expect(screen.getByLabelText("Доставка")).not.toBeChecked();
     fireEvent.click(screen.getByLabelText("Доставка"));
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
     expect(api.put).toHaveBeenCalledWith(
       "/TT/point",
       expect.objectContaining({
@@ -179,7 +187,7 @@ describe("TT editing", () => {
     for (const label of ["Телефон", "Широта", "Долгота", "Дата открытия"])
       fireEvent.change(screen.getByLabelText(label), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
     expect(api.put).toHaveBeenCalledWith(
       "/TT/point",
       expect.objectContaining({
@@ -203,7 +211,7 @@ describe("TT editing", () => {
     );
     expect(screen.getByLabelText("Адрес")).toHaveValue("Новый адрес");
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
   });
   it("locks R-Keeper fields and sends a new requisites version with its start date", async () => {
     mount();
@@ -235,7 +243,7 @@ describe("TT editing", () => {
     expect(screen.getByText("новое с 01.11.2026")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
     const payload = api.put.mock.calls[0][1];
     expect(payload).toMatchObject({
       altName: "Лесная у парка",
@@ -288,7 +296,7 @@ describe("TT editing", () => {
 
     fireEvent.change(select, { target: { value: "free" } });
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
     expect(api.put.mock.calls[0][1]).toMatchObject({ nxLayout: "free" });
   });
   it("keeps the form usable and the NX group untouched when NX is down", async () => {
@@ -298,7 +306,7 @@ describe("TT editing", () => {
     expect(await screen.findByText("NX недоступен, группу сейчас не поменять")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Адрес"), { target: { value: "Новый адрес" } });
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByText("Список точек");
+    await savedInPlace();
     expect(api.put.mock.calls[0][1]).toMatchObject({ nxLayout: "group" });
   });
   it("creates a point from an R-Keeper restaurant with a required OBD", async () => {

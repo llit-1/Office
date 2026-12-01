@@ -47,7 +47,7 @@ function asApiSetError(setError: UseFormSetError<OfficeRole>) {
 }
 
 /** Сохранение возвращает предупреждения Nx, если роль NX появилась или пропала у пользователей. */
-type SaveAnswer = { nxWarnings?: string[] };
+type SaveAnswer = { id?: number; nxWarnings?: string[] };
 
 export default function RoleEdit() {
   const { id } = useParams<{ id: string }>();
@@ -226,7 +226,9 @@ export default function RoleEdit() {
       for (const warning of nxWarnings) {
         notifications.show(warning, { severity: "warning", autoHideDuration: 8000 });
       }
-      navigate("/Users");
+      // остаёмся в карточке: новую открываем по выданному id
+      if (isCreate && result.data?.id) navigate(`/Roles/Edit/${result.data.id}`, { replace: true });
+      else reset(model);
     } else setSaveError(getFriendlyErrorMessage(result.error));
   };
 

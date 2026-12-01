@@ -399,7 +399,8 @@ describe("FactoryPersonEdit editor workflow", () => {
         }),
       ),
     );
-    expect(await screen.findByText("Список сотрудников")).toBeInTheDocument();
+    expect(await screen.findByText("Все изменения сохранены")).toBeVisible();
+    expect(screen.queryByText("Список сотрудников")).not.toBeInTheDocument();
   });
 
   it("keeps the security role's restricted fields and photo action unavailable across tabs", async () => {
@@ -458,7 +459,8 @@ describe("FactoryPersonEdit editor workflow", () => {
     expect(screen.getByLabelText(/^Фамилия/)).toHaveValue("Петров");
     expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    expect(await screen.findByText("Список сотрудников")).toBeInTheDocument();
+    expect(await screen.findByText("Все изменения сохранены")).toBeVisible();
+    expect(screen.queryByText("Список сотрудников")).not.toBeInTheDocument();
     expect(putMock).toHaveBeenCalledTimes(2);
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { useDispatch } from "react-redux";
@@ -81,6 +81,8 @@ export default function LocationEdit() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
+  // перечитать после сохранения без спиннера на всю страницу
+  const quietReload = useRef(false);
   const listPath = `/TT?tab=${group ?? "trade"}`;
 
   const {
@@ -107,7 +109,9 @@ export default function LocationEdit() {
 
     let cancelled = false;
     const load = async () => {
-      setLoading(true);
+      const quiet = quietReload.current;
+      quietReload.current = false;
+      if (!quiet) setLoading(true);
       setLoadError(null);
       try {
         const [nextLookups, location] = await Promise.all([
@@ -133,7 +137,7 @@ export default function LocationEdit() {
           }
           : { ...EMPTY_VALUES, locationTypeGuid: nextLookups.types.length === 1 ? nextLookups.types[0].guid : "" });
       } catch (error) {
-        if (!cancelled) setLoadError(getTTErrorMessage(error, "Не удалось загрузить данные."));
+        if (!cancelled) (quiet ? setSaveError : setLoadError)(getTTErrorMessage(error, "Не удалось загрузить данные."));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -163,9 +167,17 @@ export default function LocationEdit() {
       ...(isCreate ? {} : { newRequisites: draft }),
     };
     try {
-      if (isCreate) await createLocation(group, payload);
-      else await updateLocation(group, id!, payload);
-      navigate(listPath);
+      // остаёмся в карточке: новую открываем по выданному guid, сохранённую перечитываем — сервер мог завести версию или реквизиты
+      if (isCreate) {
+        const { locationGuid } = await createLocation(group, payload);
+        navigate(`/TT/Location/${group}/${locationGuid}`, { replace: true });
+      } else {
+        await updateLocation(group, id!, payload);
+        reset(values);
+        quietReload.current = true;
+        setRetry((value) => value + 1);
+      }
+      setSaving(false);
     } catch (error) {
       setSaveError(getTTErrorMessage(error, "Не удалось сохранить. Попробуйте ещё раз."));
       setSaving(false);

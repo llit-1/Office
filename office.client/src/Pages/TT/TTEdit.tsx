@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { useDispatch } from "react-redux";
@@ -68,6 +68,7 @@ type TTEditModel = {
 };
 /** Ответ сохранения: предупреждения приходят, когда смена группы NX применилась не ко всем. */
 type TTSaveResponse = {
+  locationGuid?: string;
   nxWarnings?: string[];
 };
 type TTCreateLookups = {
@@ -151,6 +152,8 @@ export default function TTEdit() {
   const [syncingName, setSyncingName] = useState(false);
   const [versionGuid, setVersionGuid] = useState("");
   const [retry, setRetry] = useState(0);
+  // перечитать после сохранения без спиннера на всю страницу
+  const quietReload = useRef(false);
   const {
     register,
     control,
@@ -177,8 +180,10 @@ export default function TTEdit() {
     }
     let cancelled = false;
     // Группы NX грузятся после формы: недоступный NX не должен мешать её открыть.
+    const quiet = quietReload.current;
+    quietReload.current = false;
     const loadNxGroups = async () => {
-      setNxGroups(null);
+      if (!quiet) setNxGroups(null);
       setNxFailed(false);
       const result = await callApi(
         get<NxGroup[]>("/TT/nx-groups", { params: isCreate ? undefined : { self: id } }),
@@ -188,8 +193,10 @@ export default function TTEdit() {
       else setNxFailed(true);
     };
     const load = async () => {
-      setLoading(true);
-      setLoaded(false);
+      if (!quiet) {
+        setLoading(true);
+        setLoaded(false);
+      }
       setErrorText(null);
       setDraft(null);
       if (isCreate) {
@@ -299,7 +306,7 @@ export default function TTEdit() {
             obd: toNullableNumber(values.obd),
             entityGuid: values.entityGuid || null,
           })
-        : put<TTSaveResponse | undefined>(`/TT/${id}`, {
+        : put<TTSaveResponse>(`/TT/${id}`, {
             ...fields,
             versionGuid,
             newRequisites: draft,
@@ -311,10 +318,18 @@ export default function TTEdit() {
       return;
     }
     // ТТ сохранена, но группа NX применилась не ко всем пользователям — показываем, к кому нет.
-    for (const warning of (result.data as TTSaveResponse | undefined)?.nxWarnings ?? []) {
+    const saved = result.data as TTSaveResponse | undefined;
+    for (const warning of saved?.nxWarnings ?? []) {
       notifications.show(warning, { severity: "warning", autoHideDuration: 8000 });
     }
-    navigate("/TT");
+    // остаёмся в карточке: новую открываем по выданному guid, сохранённую перечитываем — сервер мог завести версию или реквизиты
+    if (isCreate) {
+      navigate(saved?.locationGuid ? `/TT/Edit/${saved.locationGuid}` : "/TT", { replace: true });
+      return;
+    }
+    reset(values);
+    quietReload.current = true;
+    setRetry((value) => value + 1);
   });
   const fieldError = (name: keyof TTFormValues) =>
     errors[name] ? (

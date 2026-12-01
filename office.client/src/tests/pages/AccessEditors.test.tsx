@@ -98,9 +98,11 @@ describe("Access editors", () => {
         officeUser: [],
       }),
     );
-    expect(await screen.findByText("Список пользователей")).toBeVisible();
+    expect(await screen.findByText("Все изменения сохранены")).toBeVisible();
+    expect(screen.queryByText("Список пользователей")).not.toBeInTheDocument();
   });
   it("creates a group using the loaded role catalog", async () => {
+    postMock.mockResolvedValueOnce({ id: 42 });
     mount("Groups", true);
     await screen.findByRole("checkbox", { name: role.name });
     fireEvent.change(screen.getByLabelText("Название группы *"), {
@@ -117,6 +119,9 @@ describe("Access editors", () => {
         }),
       ),
     );
+    // после создания открывается карточка новой группы, а не список
+    expect(await screen.findByDisplayValue("Управляющие")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Сохранить" })).toBeInTheDocument();
   });
   it("retains a multiline role description after a failed save", async () => {
     putMock.mockRejectedValueOnce(new Error("Ошибка сохранения"));

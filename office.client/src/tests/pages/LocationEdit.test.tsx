@@ -39,6 +39,21 @@ async function choose(user: ReturnType<typeof userEvent.setup>, label: string, o
   await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: option }));
 }
 
+const workshop = {
+  locationGuid: "workshop-1",
+  versionGuid: "version-1",
+  name: "Цех выпечки",
+  address: null,
+  locationTypeGuid: "workshop-type",
+  entityGuid: "entity-1",
+  requisites: [],
+  parentGuid: "factory-1",
+  latitude: null,
+  longitude: null,
+  versionStartDate: null,
+  versionEndDate: null,
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   api.getLocationLookups.mockResolvedValue({
@@ -49,10 +64,12 @@ beforeEach(() => {
     entities: [{ guid: "entity-1", name: "ООО Хлеб" }],
     parents: [{ guid: "factory-1", name: "Хлебозавод №1" }],
   });
-  api.createLocation.mockResolvedValue({ locationGuid: "new" });
+  api.createLocation.mockResolvedValue({ locationGuid: "workshop-1" });
+  api.getLocation.mockResolvedValue(workshop);
+  api.updateLocation.mockResolvedValue(undefined);
 });
 
-it("creates a workshop that belongs to a factory and returns to the factory tab", async () => {
+it("creates a workshop that belongs to a factory and opens its card", async () => {
   const user = userEvent.setup();
   mount("/TT/Location/factory/new");
 
@@ -79,6 +96,37 @@ it("creates a workshop that belongs to a factory and returns to the factory tab"
     versionStartDate: null,
     versionEndDate: null,
   }));
-  expect(await screen.findByText("Список локаций")).toBeInTheDocument();
-  expect(api.getLocation).not.toHaveBeenCalled();
+  // после создания открывается карточка нового цеха, а не список
+  await waitFor(() => expect(api.getLocation).toHaveBeenCalledWith("factory", "workshop-1"));
+  expect(await screen.findByRole("button", { name: "Сохранить" })).toBeInTheDocument();
+  expect(screen.queryByText("Список локаций")).not.toBeInTheDocument();
+});
+
+it("stays in the card after saving and rereads the saved location", async () => {
+  const user = userEvent.setup();
+  mount("/TT/Location/factory/workshop-1");
+
+  const name = await screen.findByDisplayValue("Цех выпечки");
+  await user.clear(name);
+  await user.type(name, "Цех нарезки");
+  api.getLocation.mockResolvedValueOnce({ ...workshop, name: "Цех нарезки", versionGuid: "version-2" });
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+
+  await waitFor(() => expect(api.updateLocation).toHaveBeenCalledWith(
+    "factory",
+    "workshop-1",
+    expect.objectContaining({ name: "Цех нарезки", versionGuid: "version-1" }),
+  ));
+  await waitFor(() => expect(api.getLocation).toHaveBeenCalledTimes(2));
+  expect(screen.getByDisplayValue("Цех нарезки")).toBeInTheDocument();
+  expect(screen.queryByText("Список локаций")).not.toBeInTheDocument();
+
+  // следующее сохранение идёт уже с перечитанной версией
+  await user.type(name, " 2");
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(api.updateLocation).toHaveBeenLastCalledWith(
+    "factory",
+    "workshop-1",
+    expect.objectContaining({ name: "Цех нарезки 2", versionGuid: "version-2" }),
+  ));
 });

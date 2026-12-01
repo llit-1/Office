@@ -492,15 +492,23 @@ export default function FactoryPersonForm() {
         photo: photo ?? null,
       };
 
-      const result = isEdit
-        ? await callApi(put("/PersonalityFactory/persons", payload))
-        : await callApi(post("/PersonalityFactory/persons", payload));
+      // POST возвращает id новой карточки, PUT — без тела
+      type SaveResponse = { id?: number } | undefined;
+      const result = await callApi(isEdit
+        ? put<SaveResponse>("/PersonalityFactory/persons", payload)
+        : post<SaveResponse>("/PersonalityFactory/persons", payload));
       if (!result.ok) {
         setModalError(getFriendlyErrorMessage(result.error));
         return;
       }
 
-      navigate("/FactoryPerson");
+      // остаёмся в карточке: новую открываем по выданному id, у сохранённой фиксируем значения
+      if (!isEdit && result.data?.id) {
+        navigate(`/FactoryPerson/Edit/${result.data.id}`, { replace: true });
+        return;
+      }
+      reset(data);
+      setInitialPhoto(photo);
     } finally {
       setSaving(false);
     }
