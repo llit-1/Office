@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -29,7 +30,9 @@ namespace Office.Server.Controllers
         ICalculatorLogSink logSink,
         ILogger<CalculatorController> logger) : ControllerBase
     {
-        private static readonly string[] HiddenLocationTypes = ["УЦ", "Офис"];
+        private const string HiddenLocationType = "Офис";
+        /// <summary>Учебный центр: считает как обычная точка, но ввод в журнал не уходит.</summary>
+        private const string TrainingLocationType = "УЦ";
         private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
         private const int MaxQuantity = 9999;
 
@@ -43,6 +46,8 @@ namespace Office.Server.Controllers
         {
             public int Code { get; set; }
             public string Name { get; set; } = "";
+            [JsonIgnore]
+            public bool IsTraining { get; set; }
         }
 
         public sealed class CalculatorBlockDto
@@ -130,7 +135,7 @@ namespace Office.Server.Controllers
             public DateTime SessionEnd { get; set; }
         }
 
-        /// <summary>Точки пользователя, которые есть в калькуляторе; без учебных центров и офисов.</summary>
+        /// <summary>Точки пользователя, которые есть в калькуляторе; без офисов.</summary>
         [HttpGet("locations")]
         public async Task<ActionResult<List<CalculatorLocationDto>>> GetLocations(CancellationToken ct)
         {
@@ -319,6 +324,9 @@ namespace Office.Server.Controllers
 
         private async Task<ActionResult?> SendAsync(ItemContext context, int rest, int result, int? fact, DateTime now, CancellationToken ct)
         {
+            // учебные цифры не должны попадать в отчёты по журналу
+            if (context.Location!.IsTraining)
+                return null;
             try
             {
                 await logSink.SendAsync(new CalculatorLogRecord
@@ -348,13 +356,13 @@ namespace Office.Server.Controllers
             var locations = await globalService.GetUserLocationsAsync(userId, ct);
             // у администраторов в списке все локации портала — оставляем только точки калькулятора
             var calculatorCodes = (await calc.TTs.AsNoTracking().Select(x => x.TTCode).ToListAsync(ct)).ToHashSet();
-            var hiddenTypes = await db.LocationTypes.AsNoTracking()
-                .Where(x => HiddenLocationTypes.Contains(x.Name))
-                .Select(x => x.Guid)
-                .ToListAsync(ct);
+            var typeNames = await db.LocationTypes.AsNoTracking()
+                .Where(x => x.Name == HiddenLocationType || x.Name == TrainingLocationType)
+                .ToDictionaryAsync(x => x.Guid, x => x.Name, ct);
+            string? TypeOf(Location x) => x.LocationTypeGuid is Guid type ? typeNames.GetValueOrDefault(type) : null;
             return locations
-                .Where(x => x.RKCode is int code && calculatorCodes.Contains(code) && (x.LocationTypeGuid is null || !hiddenTypes.Contains(x.LocationTypeGuid.Value)))
-                .Select(x => new CalculatorLocationDto { Code = x.RKCode!.Value, Name = x.Name.Trim() })
+                .Where(x => x.RKCode is int code && calculatorCodes.Contains(code) && TypeOf(x) != HiddenLocationType)
+                .Select(x => new CalculatorLocationDto { Code = x.RKCode!.Value, Name = x.Name.Trim(), IsTraining = TypeOf(x) == TrainingLocationType })
                 .ToList();
         }
 

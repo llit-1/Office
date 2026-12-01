@@ -19,6 +19,7 @@ public class DeliveryStopsControllerTests
     private const int UserId = 7;
     private static readonly Guid ShopGuid = Guid.Parse("34170dc4-c6a0-4b67-08b0-08def207acdb");
     private static readonly Guid TradePointType = Guid.Parse("94AD659C-AF5B-4CA0-50AD-08DBDF6ABE84");
+    private static readonly Guid TrainingType = Guid.Parse("5E66963A-7767-4E51-84F9-8C320C6CE214");
 
     // справочник R-Keeper: булочка 832608 есть только здесь, бриошь 832518 - и в меню доставки
     private const string ReferenceJson =
@@ -54,12 +55,15 @@ public class DeliveryStopsControllerTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private static (DeliveryStopsController Controller, FakeYeapi Api) Create(int actual = 1, string role = "MenuAuditor")
+    private static (DeliveryStopsController Controller, FakeYeapi Api) Create(int actual = 1, string role = "MenuAuditor", Guid? locationType = null, int defaultLocations = 1)
     {
         var db = new RKNETDBContext(new DbContextOptionsBuilder<RKNETDBContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        db.Locations.Add(new Location { Guid = ShopGuid, Name = "Заставская 30", Actual = 1, LocationTypeGuid = TradePointType });
-        db.OfficeUser.Add(new OfficeUser { Id = UserId, Login = "kurguzov", Surname = "Кургузов", Name = "Владислав", Actual = actual, DefaultLocations = 1 });
+        var shop = new Location { Guid = ShopGuid, Name = "Заставская 30", Actual = 1, LocationTypeGuid = locationType ?? TradePointType };
+        db.Locations.Add(shop);
+        var user = new OfficeUser { Id = UserId, Login = "kurguzov", Surname = "Кургузов", Name = "Владислав", Actual = actual, DefaultLocations = defaultLocations };
+        user.Locations.Add(shop);
+        db.OfficeUser.Add(user);
         db.SaveChanges();
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -171,6 +175,35 @@ public class DeliveryStopsControllerTests
         var result = Assert.IsType<OkObjectResult>((await controller.GetLocations(CancellationToken.None)).Result);
 
         Assert.Equal(ShopGuid, Assert.Single(Assert.IsAssignableFrom<IEnumerable<StopLocationDto>>(result.Value)).Guid);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task TrainingCenter_SetsQuickStopOnItsOwnPoint(int defaultLocations)
+    {
+        var (controller, api) = Create(role: "Menu", locationType: TrainingType, defaultLocations: defaultLocations);
+        api.Responses["/api/stop"] = (HttpStatusCode.OK, "[]");
+
+        var locations = Assert.IsType<OkObjectResult>((await controller.GetLocations(CancellationToken.None)).Result);
+        var result = await controller.CreateStopPack(
+            new StopPackRequest(832518, "Бриошь", null, null, DateTime.Now, DateTime.Today.AddDays(1), 2, [new StopRequest(ShopGuid, 832518)]),
+            CancellationToken.None);
+
+        Assert.Equal(ShopGuid, Assert.Single(Assert.IsAssignableFrom<IEnumerable<StopLocationDto>>(locations.Value)).Guid);
+        Assert.IsType<NoContentResult>(result);
+        Assert.Contains(api.Requests, x => x.Method == HttpMethod.Post && x.Path == "/api/stop");
+    }
+
+    [Fact]
+    public async Task TrainingCenter_IsNotOfferedToAuditorWhenYeapiIsUnavailable()
+    {
+        var (controller, api) = Create(locationType: TrainingType);
+        api.Responses["/api/cash/getlocations"] = (HttpStatusCode.BadGateway, "");
+
+        var result = Assert.IsType<OkObjectResult>((await controller.GetLocations(CancellationToken.None)).Result);
+
+        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<StopLocationDto>>(result.Value));
     }
 
     [Fact]

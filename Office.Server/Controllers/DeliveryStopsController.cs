@@ -30,6 +30,10 @@ public sealed class DeliveryStopsController(
         Guid.Parse("3810B715-2164-4524-F182-08DBF1A777FF"),
         Guid.Parse("3DC24D14-FAE6-4993-A403-C4142755409A")
     ];
+
+    // Учебный центр: на нём показывают быстрые стопы. Аудитору не отдаём, в yeapi getlocations его нет.
+    private static readonly Guid TrainingLocationTypeGuid = Guid.Parse("5E66963A-7767-4E51-84F9-8C320C6CE214");
+
     private static readonly SemaphoreSlim MutationLock = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -491,13 +495,13 @@ public sealed class DeliveryStopsController(
                 .AsNoTracking()
                 .Where(x => x.Actual == 1
                     && x.LocationTypeGuid.HasValue
-                    && StopLocationTypeGuids.Contains(x.LocationTypeGuid.Value))
+                    && (StopLocationTypeGuids.Contains(x.LocationTypeGuid.Value) || x.LocationTypeGuid == TrainingLocationTypeGuid))
                 .OrderBy(x => x.Name)
                 .ToListAsync(cancellationToken)
             : user.Locations
                 .Where(x => x.Actual == 1
                     && x.LocationTypeGuid.HasValue
-                    && StopLocationTypeGuids.Contains(x.LocationTypeGuid.Value))
+                    && (StopLocationTypeGuids.Contains(x.LocationTypeGuid.Value) || x.LocationTypeGuid == TrainingLocationTypeGuid))
                 .OrderBy(x => x.Name)
                 .ToList();
     }

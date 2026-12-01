@@ -264,10 +264,12 @@ public class CalculatorTests
     {
         var db = new RKNETDBContext(new DbContextOptionsBuilder<RKNETDBContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var school = new LocationType { Guid = Guid.NewGuid(), Name = "УЦ" };
-        db.LocationTypes.Add(school);
+        var office = new LocationType { Guid = Guid.NewGuid(), Name = "Офис" };
+        db.LocationTypes.AddRange(school, office);
         var user = new OfficeUser("nevsky96", "Невский 96") { Id = 5, Surname = "Розница", Actual = 1 };
         user.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "Невский 96", RKCode = Tt, Actual = 1 });
         user.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "УЦ Воскова", RKCode = 66, Actual = 1, LocationTypeGuid = school.Guid });
+        user.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "Офис", RKCode = 67, Actual = 1, LocationTypeGuid = office.Guid });
         user.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "Склад", Actual = 1 });
         // есть код R-Keeper, но в калькуляторе такой точки нет
         user.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "Кабинет № 400", RKCode = 400, Actual = 1 });
@@ -282,7 +284,7 @@ public class CalculatorTests
 
         var calc = new CalculatorDbContext(new DbContextOptionsBuilder<CalculatorDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         calc.ItemsGroups.Add(new CalcItemsGroup { Guid = Bakery, Name = "Выпечные изделия", HourForProduction = 1 });
-        calc.TTs.AddRange(new CalcTT { TTCode = Tt, TTName = "Невский 96" }, new CalcTT { TTCode = ForeignTt, TTName = "Захарьевская 25" }, new CalcTT { TTCode = 66, TTName = "УЦ Воскова" });
+        calc.TTs.AddRange(new CalcTT { TTCode = Tt, TTName = "Невский 96" }, new CalcTT { TTCode = ForeignTt, TTName = "Захарьевская 25" }, new CalcTT { TTCode = 66, TTName = "УЦ Воскова" }, new CalcTT { TTCode = 67, TTName = "Офис" });
         calc.DayGroups.AddRange(Days.Select(Clone));
         calc.TimeGroups.AddRange(Times.Select(Clone));
         calc.TimeDayGroups.AddRange(Pairs.Select(Clone));
@@ -325,13 +327,32 @@ public class CalculatorTests
     private static T OkValue<T>(ActionResult<T> result) => Assert.IsType<T>(Assert.IsType<OkObjectResult>(result.Result).Value);
 
     [Fact]
-    public async Task Locations_AreUserStoresOfCalculatorWithoutTrainingCenters()
+    public async Task Locations_AreUserStoresOfCalculatorWithTrainingCentersButWithoutOffices()
     {
         using var env = CreateEnv();
 
         var locations = OkValue(await env.Controller.GetLocations(default));
 
-        Assert.Equal([(Tt, "Невский 96")], locations.Select(x => (x.Code, x.Name)));
+        Assert.Equal([(Tt, "Невский 96"), (66, "УЦ Воскова")], locations.Select(x => (x.Code, x.Name)));
+    }
+
+    [Fact]
+    public async Task TrainingCenter_CountsByItsAnalogButWritesNothingToTheLog()
+    {
+        using var env = CreateEnv();
+        env.Calc.ItemOnTT.Add(new CalcItemOnTT { Guid = Guid.NewGuid(), Name = "", TTCode = 66, ItemRkCode = 1, Coefficient = 1 });
+        env.Calc.ItemOnTT.Add(new CalcItemOnTT { Guid = Guid.NewGuid(), Name = "", TTCode = 66, ItemRkCode = 2, Coefficient = 1 });
+        env.Calc.Replacements.Add(new CalcReplacement { TTCode = 66, ReplacementTTCode = Tt, Begin = Thursday.Date.AddDays(-1), End = Thursday.Date.AddDays(1) });
+        env.Calc.SaveChanges();
+
+        var sheet = OkValue(await env.Controller.GetSheet("bakery", 66, default));
+        OkValue(await env.Controller.SaveEntry("bakery", new() { Tt = 66, RkCode = 1, Rest = 3, Result = 8, Fact = 6 }, default));
+        OkValue(await env.Controller.Block("bakery", new() { Tt = 66, RkCode = 1, Rest = 3 }, default));
+
+        Assert.Equal(2.0, sheet.Items[0].AvgRest);
+        Assert.NotNull(sheet.Items[1].Block);
+        Assert.Equal(66, env.Calc.ItemBlocks.Single(x => x.ItemRkCode == 1).TTCode);
+        Assert.Empty(env.Sink.Sent);
     }
 
     [Fact]
