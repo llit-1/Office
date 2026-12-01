@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNotifications } from "@toolpad/core";
 import GenericTable, { type Column } from "../../../Components/GenericTable/GenericTable";
-import { includesNormalized } from "../../../Components/GenericTable/searchUtils";
 import type { AdDirectoryUser } from "../../../Interfaces/Users";
 import useDebouncedValue from "../../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../../Hooks/usePersistedSearchText";
@@ -169,17 +168,6 @@ export default function SensorChatsTab({ sensors }: SensorChatsTabProps) {
 
   const canSave = form.name.trim().length > 0 && form.roomIds.length > 0 && form.userLogins.length > 0;
 
-  const filteredRows = useMemo(
-    () =>
-      rows.filter((row) =>
-        includesNormalized(
-          `${row.name} ${row.sensorsSummary ?? ""} ${row.sensorsCount} ${row.usersCount}`,
-          debouncedSearchText,
-        ),
-      ),
-    [debouncedSearchText, rows],
-  );
-
   const columns: Column<SensorChatRow>[] = useMemo(
     () => [
       { key: "name", label: "Чат" },
@@ -211,7 +199,7 @@ export default function SensorChatsTab({ sensors }: SensorChatsTabProps) {
   return (
     <section className={`${styles.contentSection} ${styles.rulesTabSection}`}>
       <GenericTable<SensorChatRow>
-        data={filteredRows}
+        data={rows}
         columns={columns}
         loading={loading}
         addOption
@@ -222,7 +210,7 @@ export default function SensorChatsTab({ sensors }: SensorChatsTabProps) {
         searchPlaceholder="Поиск по названию чата"
         searchText={searchText}
         onSearchTextChange={setSearchText}
-        highlightQuery={debouncedSearchText}
+        searchQuery={debouncedSearchText}
       />
 
       <SensorChatModal

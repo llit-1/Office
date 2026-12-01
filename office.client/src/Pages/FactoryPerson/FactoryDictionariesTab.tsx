@@ -2,7 +2,6 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import Button from "../../Components/Button/Button";
 import GenericTable, { type Column } from "../../Components/GenericTable/GenericTable";
-import { includesNormalized } from "../../Components/GenericTable/searchUtils";
 import Input from "../../Components/Input/Input";
 import Modal from "../../Components/Modal/Modal";
 import Select from "../../Components/Select/Select";
@@ -125,11 +124,6 @@ export default function FactoryDictionariesTab() {
     [config.kind, config.usageLabel],
   );
 
-  const filteredItems = useMemo(
-    () => items.filter((item) => includesNormalized(`${item.name} ${item.parentName ?? ""}`, debouncedSearchText)),
-    [debouncedSearchText, items],
-  );
-
   const handleDelete = async () => {
     if (!selected || deleting) return;
     setDeleting(true);
@@ -148,7 +142,7 @@ export default function FactoryDictionariesTab() {
   return (
     <>
       <GenericTable<FactoryDictionaryRow>
-        data={filteredItems}
+        data={items}
         columns={columns}
         loading={loading}
         addOption
@@ -161,7 +155,7 @@ export default function FactoryDictionariesTab() {
         searchPlaceholder="Поиск"
         searchText={searchText}
         onSearchTextChange={setSearchText}
-        highlightQuery={debouncedSearchText}
+        searchQuery={debouncedSearchText}
       />
 
       <DictionaryCreateModal

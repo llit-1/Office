@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Button from "../../Components/Button/Button";
 import GenericTable, { type Column } from "../../Components/GenericTable/GenericTable";
-import { includesNormalized } from "../../Components/GenericTable/searchUtils";
 import Modal from "../../Components/Modal/Modal";
 import useDebouncedValue from "../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../Hooks/usePersistedSearchText";
@@ -69,14 +68,6 @@ export default function FactoryStructureTab() {
     [structure.combinations],
   );
 
-  const filteredRows = useMemo(
-    () =>
-      rows.filter((row) =>
-        includesNormalized(`${row.departmentName} ${row.workshopName} ${row.jobTitleName}`, debouncedSearchText),
-      ),
-    [debouncedSearchText, rows],
-  );
-
   const openDetails = (row: CombinationRow) => {
     setDeleteError("");
     setSelected(row);
@@ -102,7 +93,7 @@ export default function FactoryStructureTab() {
   return (
     <>
       <GenericTable<CombinationRow>
-        data={filteredRows}
+        data={rows}
         columns={columns}
         loading={loading}
         addOption
@@ -112,7 +103,7 @@ export default function FactoryStructureTab() {
         searchPlaceholder="Поиск"
         searchText={searchText}
         onSearchTextChange={setSearchText}
-        highlightQuery={debouncedSearchText}
+        searchQuery={debouncedSearchText}
       />
 
       <FactoryCombinationModal

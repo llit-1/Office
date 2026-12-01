@@ -21,9 +21,9 @@ vi.mock("../../Services/api", () => ({
 }));
 
 const users = [
-  { id: 1, login: "LL-Engelsa111", surname: "Розница", name: "Энгельса 111", position: "Собственная пекарня", defaultLocations: 0, locations: [{}], officeGroup: [] },
-  { id: 2, login: "ll-chkalovskii23", surname: "Розница", name: "Чкаловский 23", position: "Пекарня", defaultLocations: 0, locations: [{}], officeGroup: [{}] },
-  { id: 3, login: "ivanova", surname: "Иванова", name: "Анна", position: "Администратор ТТ", defaultLocations: 1, locations: [], officeGroup: [{}, {}] },
+  { id: 1, login: "LL-Engelsa111", surname: "Розница", name: "Энгельса 111", position: "Собственная пекарня", actual: 1, defaultLocations: 0, locations: [{}], officeGroup: [] },
+  { id: 2, login: "ll-chkalovskii23", surname: "Розница", name: "Чкаловский 23", position: "Пекарня", actual: 0, defaultLocations: 0, locations: [{}], officeGroup: [{}] },
+  { id: 3, login: "ivanova", surname: "Иванова", name: "Анна", position: "Администратор ТТ", actual: 1, defaultLocations: 1, locations: [], officeGroup: [{}, {}] },
 ];
 
 const noAttention = { noAccess: [], stale: [] };
@@ -116,6 +116,16 @@ describe("Users: учётки, требующие внимания", () => {
     expect(cells).toContain("2");
     expect(within(screen.getByText("Розница Энгельса 111").closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent))
       .toEqual(expect.arrayContaining(["1", "0"]));
+  });
+
+  it("shows whether the account is active, as the last column", async () => {
+    renderUsers([]);
+
+    const lastCell = (name: string) => within(screen.getByText(name).closest("tr")!).getAllByRole("cell").slice(-1)[0];
+    await screen.findByText("Иванова Анна");
+    expect(screen.getAllByText("Активность").length).toBeGreaterThan(0);
+    expect(lastCell("Иванова Анна")).toHaveTextContent(/^Активен$/);
+    expect(lastCell("Розница Чкаловский 23")).toHaveTextContent(/^Неактивен$/);
   });
 
   it("colours a dot per reason like its chip", async () => {

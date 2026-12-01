@@ -3,7 +3,6 @@ import { useNotifications } from "@toolpad/core";
 import { useEffect, useMemo, useState } from "react";
 import GenericTable, { type Column } from "../../../Components/GenericTable/GenericTable";
 import Button from "../../../Components/Button/Button";
-import { includesNormalized } from "../../../Components/GenericTable/searchUtils";
 import useDebouncedValue from "../../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../../Hooks/usePersistedSearchText";
 import { callApi, del, get, post, put } from "../../../Services/api";
@@ -66,17 +65,6 @@ export default function SensorRulesTab({ sensors, canEdit }: SensorRulesTabProps
   useEffect(() => {
     void loadRows();
   }, []);
-
-  const filteredRows = useMemo(
-    () =>
-      rows.filter((row) =>
-        includesNormalized(
-          `${row.sensorName} ${row.ip} ${formatTemperatureRange(row.minTemperature, row.maxTemperature)} ${row.maintenanceSummary ?? ""}`,
-          debouncedSearchText,
-        ),
-      ),
-    [debouncedSearchText, rows],
-  );
 
   const openCreateModal = () => {
     const firstAvailableSensor = sensors.find((sensor) => !rows.some((row) => row.roomId === sensor.id));
@@ -299,7 +287,7 @@ export default function SensorRulesTab({ sensors, canEdit }: SensorRulesTabProps
       )}
 
       <GenericTable<SensorRuleRow>
-        data={filteredRows}
+        data={rows}
         columns={columns}
         loading={loading}
         addOption={canAddRule}
@@ -310,7 +298,7 @@ export default function SensorRulesTab({ sensors, canEdit }: SensorRulesTabProps
         searchPlaceholder="Поиск по датчику, IP или настройкам"
         searchText={searchText}
         onSearchTextChange={setSearchText}
-        highlightQuery={debouncedSearchText}
+        searchQuery={debouncedSearchText}
       />
 
       <SensorRuleModal

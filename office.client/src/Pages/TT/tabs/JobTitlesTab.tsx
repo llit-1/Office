@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import GenericTable, { type Column } from "../../../Components/GenericTable/GenericTable";
-import { includesNormalized } from "../../../Components/GenericTable/searchUtils";
 import useDebouncedValue from "../../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../../Hooks/usePersistedSearchText";
 import { callApi, get } from "../../../Services/api";
@@ -45,15 +44,10 @@ export default function JobTitlesTab() {
     };
   }, [reloadKey]);
 
-  const filteredItems = useMemo(
-    () => items.filter((item) => includesNormalized(`${item.name ?? ""} ${item.sequence ?? ""}`, debouncedSearchText)),
-    [debouncedSearchText, items],
-  );
-
   return (
     <>
       <GenericTable<JobTitleListItem>
-        data={filteredItems}
+        data={items}
         columns={columns}
         loading={loading}
         addOption
@@ -63,7 +57,7 @@ export default function JobTitlesTab() {
         searchPlaceholder="Поиск"
         searchText={searchText}
         onSearchTextChange={setSearchText}
-        highlightQuery={debouncedSearchText}
+        searchQuery={debouncedSearchText}
       />
       <NamedItemEditModal
         isOpen={editing !== undefined}

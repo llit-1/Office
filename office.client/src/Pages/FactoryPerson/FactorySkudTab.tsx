@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import GenericTable, { type Column } from "../../Components/GenericTable/GenericTable";
-import { includesNormalized } from "../../Components/GenericTable/searchUtils";
 import Select from "../../Components/Select/Select";
 import useDebouncedValue from "../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../Hooks/usePersistedSearchText";
@@ -110,15 +109,13 @@ export default function FactorySkudTab() {
     [controllerNames, data.readers],
   );
 
-  const match = (text: string) => includesNormalized(text, debouncedSearchText);
-
   const commonTableProps = {
     loading,
     addOption: true,
     searchPlaceholder: "Поиск",
     searchText,
     onSearchTextChange: setSearchText,
-    highlightQuery: debouncedSearchText,
+    searchQuery: debouncedSearchText,
   };
 
   return (
@@ -126,7 +123,7 @@ export default function FactorySkudTab() {
       {section === "groups" ? (
         <GenericTable<SkudGroup>
           {...commonTableProps}
-          data={data.groups.filter((item) => match(item.name))}
+          data={data.groups}
           columns={groupColumns}
           onAddClick={() => setEditingGroup(null)}
           onRowClick={setEditingGroup}
@@ -135,7 +132,7 @@ export default function FactorySkudTab() {
       ) : section === "readers" ? (
         <GenericTable<ReaderRow>
           {...commonTableProps}
-          data={readerRows.filter((item) => match(`${item.name} ${item.ip ?? ""} ${item.controllerName}`))}
+          data={readerRows}
           columns={readerColumns}
           onAddClick={() => setEditingReader(null)}
           onRowClick={setEditingReader}
@@ -144,7 +141,7 @@ export default function FactorySkudTab() {
       ) : (
         <GenericTable<SkudController>
           {...commonTableProps}
-          data={data.controllers.filter((item) => match(`${item.name} ${item.ip}`))}
+          data={data.controllers}
           columns={controllerColumns}
           onAddClick={() => setEditingController(null)}
           onRowClick={setEditingController}

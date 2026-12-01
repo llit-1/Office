@@ -998,7 +998,7 @@ const VideoDevices = () => {
           tableStateKey="video-devices-videos"
           searchText={searchText}
           onSearchTextChange={setSearchText}
-          highlightQuery={searchText}
+          searchQuery={searchText}
           searchPlaceholder="Поиск видео..."
         />
       )}

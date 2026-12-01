@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import ArrowDownwardRoundedIcon from "@mui/icons-material/ArrowDownwardRounded";
 import ArrowUpwardRoundedIcon from "@mui/icons-material/ArrowUpwardRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import FileDownloadRoundedIcon from "@mui/icons-material/FileDownloadRounded";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
@@ -15,7 +16,7 @@ import useWindowSize from "../../Hooks/useWindowSize";
 import Checkbox from "../Checkbox/Checkbox";
 import Button from "../Button/Button";
 import LoadingSpinner from "../LoadingSpinner/LoadingSpinner";
-import { highlightMatches, includesNormalized, normalizeSearchText } from "./searchUtils";
+import { getReactNodeText, highlightMatches, highlightNode, includesNormalized, matchesSearch, normalizeSearchText } from "./searchUtils";
 import styles from "./GenericTable.module.css";
 
 export interface WithId {
@@ -56,7 +57,8 @@ interface GenericTableProps<T extends WithId> {
   initialVisibleRows?: number;
   rowsPerBatch?: number;
   tableStateKey?: string;
-  highlightQuery?: string;
+  /** Запрос, по которому отбираются строки (по видимым колонкам) и подсвечиваются совпадения. */
+  searchQuery?: string;
   searchText?: string;
   onSearchTextChange?: (value: string) => void;
   searchPlaceholder?: string;
@@ -205,20 +207,6 @@ function createPresetId(): string {
   return `preset-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-function getReactNodeText(node: React.ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) {
-    return node
-      .map(getReactNodeText)
-      .filter(Boolean)
-      .join(" ");
-  }
-  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
-    return getReactNodeText(node.props.children);
-  }
-  return "";
-}
-
 function normalizeExportValue(value: unknown): string | number | boolean | Date {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -253,6 +241,14 @@ function hasColumnFilter(filters: Record<string, string[]>, columnId: string): b
 function areStringArraysEqual(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((value, index) => value === b[index]);
+}
+
+/** Возвращает прежний массив, пока его содержимое не изменилось. */
+function useStableIds(ids: string[]): string[] {
+  const [stableIds, setStableIds] = useState(ids);
+  if (areStringArraysEqual(stableIds, ids)) return stableIds;
+  setStableIds(ids);
+  return ids;
 }
 
 function getDefaultVisibleColumnLimit(viewportWidth: number): number | null {
@@ -329,7 +325,7 @@ function GenericTable<T extends WithId>({
   initialVisibleRows = 20,
   rowsPerBatch = 10,
   tableStateKey,
-  highlightQuery = "",
+  searchQuery = "",
   searchText,
   onSearchTextChange,
   searchPlaceholder = "Поиск...",
@@ -339,6 +335,7 @@ function GenericTable<T extends WithId>({
   const location = useLocation();
   const tbodyRef = useRef<HTMLTableSectionElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const filterButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -366,17 +363,13 @@ function GenericTable<T extends WithId>({
     () => Object.fromEntries(columnsWithId.map((entry) => [entry.id, entry])) as Record<string, (typeof columnsWithId)[number]>,
     [columnsWithId],
   );
-  const defaultOrderedColumnIds = useMemo(
-    () => columnsWithId.map(({ id }) => id),
-    [columnsWithId],
-  );
-
-  const baseDefaultVisibleColumnIds = useMemo(
-    () =>
-      columnsWithId
-        .filter(({ column }) => column.defaultVisible !== false)
-        .map(({ id }) => id),
-    [columnsWithId],
+  // Страница может пересоздавать колонки на каждый рендер, например при вводе в поиск.
+  // Пока состав прежний, списки должны остаться теми же, иначе сбросятся сортировка и фильтры.
+  const defaultOrderedColumnIds = useStableIds(columnsWithId.map(({ id }) => id));
+  const baseDefaultVisibleColumnIds = useStableIds(
+    columnsWithId
+      .filter(({ column }) => column.defaultVisible !== false)
+      .map(({ id }) => id),
   );
   const defaultVisibleColumnIds = useMemo(() => {
     const limit = getDefaultVisibleColumnLimit(viewportWidth);
@@ -454,7 +447,6 @@ function GenericTable<T extends WithId>({
   const [isPresetEditorOpen, setIsPresetEditorOpen] = useState(false);
   const [newPresetName, setNewPresetName] = useState("");
   const [isExporting, setIsExporting] = useState(false);
-  const normalizedHighlightQuery = useMemo(() => normalizeSearchText(highlightQuery), [highlightQuery]);
 
   useEffect(() => {
     setPresetStore({
@@ -712,18 +704,31 @@ function GenericTable<T extends WithId>({
     return EMPTY_FILTER_VALUE;
   };
 
+  const getCellText = (row: T, column: Column<T>): string => {
+    const text = getReactNodeText(getCellValue(row, column)).trim();
+    if (text || isKeyColumn(column) || !column.filterValue) return text;
+    return String(column.filterValue(row) ?? "");
+  };
+
+  const searchedData = useMemo(() => {
+    if (!normalizeSearchText(searchQuery)) return data;
+    return data.filter((row) =>
+      matchesSearch(visibleColumns.map(({ column }) => getCellText(row, column)), searchQuery),
+    );
+  }, [data, searchQuery, visibleColumns]);
+
   const filteredData = useMemo(() => {
     const activeFilters = Object.entries(filters).filter(([columnId]) => visibleColumns.some(({ id }) => id === columnId));
-    if (activeFilters.length === 0) return data;
+    if (activeFilters.length === 0) return searchedData;
 
-    return data.filter((row) =>
+    return searchedData.filter((row) =>
       activeFilters.every(([columnId, selectedValues]) => {
         const columnEntry = columnsWithId.find(({ id }) => id === columnId);
         if (!columnEntry) return true;
         return selectedValues.includes(getFilterValue(row, columnEntry.column));
       }),
     );
-  }, [columnsWithId, data, filters, visibleColumns]);
+  }, [columnsWithId, filters, searchedData, visibleColumns]);
 
   const filterOptionStatsByColumn = useMemo(() => {
     const stats = Object.fromEntries(
@@ -731,7 +736,7 @@ function GenericTable<T extends WithId>({
     ) as Record<string, Record<string, number>>;
 
     visibleColumns.forEach(({ id, column }) => {
-      const dataWithoutCurrentFilter = data.filter((row) =>
+      const dataWithoutCurrentFilter = searchedData.filter((row) =>
         Object.entries(filters).every(([filterColumnId, selectedValues]) => {
           if (filterColumnId === id) return true;
           const columnEntry = columnsWithId.find(({ id: candidateId }) => candidateId === filterColumnId);
@@ -747,15 +752,11 @@ function GenericTable<T extends WithId>({
     });
 
     return stats;
-  }, [columnsWithId, data, filters, visibleColumns]);
+  }, [columnsWithId, filters, searchedData, visibleColumns]);
 
   const filterOptionsByColumn = useMemo(() => {
     const entries = visibleColumns.map(({ id }) => {
-      const availableValues = Object.entries(filterOptionStatsByColumn[id] ?? {})
-        .filter(([, count]) => count > 0)
-        .map(([value]) => value);
-      const selectedValues = filters[id] ?? [];
-      const values = Array.from(new Set([...availableValues, ...selectedValues])).sort((a, b) =>
+      const values = Object.keys(filterOptionStatsByColumn[id] ?? {}).sort((a, b) =>
         displayFilterValue(a).localeCompare(displayFilterValue(b), "ru"),
       );
 
@@ -763,7 +764,20 @@ function GenericTable<T extends WithId>({
     });
 
     return Object.fromEntries(entries) as Record<string, string[]>;
-  }, [filterOptionStatsByColumn, filters, visibleColumns]);
+  }, [filterOptionStatsByColumn, visibleColumns]);
+
+  // Все значения столбца, включая скрытые общим поиском и фильтрами соседних столбцов: выбор делается
+  // среди них, чтобы после снятия этих ограничений вернулись и остальные подходящие строки.
+  const allValuesByColumn = useMemo(
+    () =>
+      Object.fromEntries(
+        visibleColumns.map(({ id, column }) => [
+          id,
+          Array.from(new Set(data.map((row) => getFilterValue(row, column)))),
+        ]),
+      ) as Record<string, string[]>,
+    [data, visibleColumns],
+  );
 
   const sortedData = useMemo(() => {
     if (loading) return filteredData;
@@ -871,16 +885,20 @@ function GenericTable<T extends WithId>({
     setColumnsMenuOpen(false);
   };
 
-  const getSelectedValues = (columnId: string): string[] => {
-    const options = filterOptionsByColumn[columnId] ?? [];
-    return hasColumnFilter(filters, columnId) ? filters[columnId] ?? [] : options;
-  };
+  const getAllValues = (columnId: string): string[] => allValuesByColumn[columnId] ?? [];
+
+  const getSelectedValues = (columnId: string): string[] =>
+    hasColumnFilter(filters, columnId) ? filters[columnId] : getAllValues(columnId);
+
+  const matchFilterValues = (values: string[], query: string): string[] =>
+    values.filter((value) => includesNormalized(displayFilterValue(value), query));
 
   const setColumnSelection = (columnId: string, values: string[]) => {
-    const options = filterOptionsByColumn[columnId] ?? [];
+    const selected = new Set(values);
+    const isEverythingSelected = getAllValues(columnId).every((value) => selected.has(value));
 
     setFilters((current) => {
-      if (values.length === options.length) {
+      if (isEverythingSelected) {
         const next = { ...current };
         delete next[columnId];
         return next;
@@ -903,11 +921,20 @@ function GenericTable<T extends WithId>({
   };
 
   const handleToggleSelectAll = (columnId: string, checked: boolean) => {
-    const options = filterOptionsByColumn[columnId] ?? [];
-    setColumnSelection(columnId, checked ? options : []);
+    setColumnSelection(columnId, checked ? matchFilterValues(getAllValues(columnId), filterSearchText) : []);
+  };
+
+  // Ввод сразу фильтрует таблицу: отмеченными остаются только подходящие значения.
+  const handleFilterSearchChange = (columnId: string, value: string) => {
+    filterSearchRef.current[columnId] = value;
+    setFilterSearchText(value);
+    if (normalizeSearchText(value) === normalizeSearchText(filterSearchText)) return;
+    setColumnSelection(columnId, matchFilterValues(getAllValues(columnId), value));
   };
 
   const resetColumnFilter = (columnId: string) => {
+    filterSearchRef.current[columnId] = "";
+    setFilterSearchText("");
     setFilters((current) => {
       const next = { ...current };
       delete next[columnId];
@@ -916,10 +943,9 @@ function GenericTable<T extends WithId>({
   };
 
   const isColumnFiltered = (columnId: string) => {
-    const options = filterOptionsByColumn[columnId] ?? [];
     if (!hasColumnFilter(filters, columnId)) return false;
-    const selected = filters[columnId] ?? [];
-    return selected.length !== options.length;
+    const selected = new Set(filters[columnId]);
+    return getAllValues(columnId).some((value) => !selected.has(value));
   };
 
   const handleToggleVisibleColumn = (columnId: string) => {
@@ -1109,14 +1135,6 @@ function GenericTable<T extends WithId>({
     onRowClickHandle(null);
   };
 
-  const renderCellValue = (value: React.ReactNode) => {
-    if (typeof value === "string" || typeof value === "number") {
-      return highlightMatches(value, normalizedHighlightQuery);
-    }
-
-    return value;
-  };
-
   const getExportValue = (row: T, column: Column<T>): string | number | boolean | Date => {
     if (isKeyColumn(column)) {
       return normalizeExportValue(row[column.key]);
@@ -1266,11 +1284,27 @@ function GenericTable<T extends WithId>({
         <label className={styles.tableSearch}>
           <SearchRoundedIcon fontSize="small" />
           <input
+            ref={searchInputRef}
             type="text"
+            aria-label="Поиск по таблице"
             value={searchText}
             onChange={(event) => onSearchTextChange(event.target.value)}
             placeholder={searchPlaceholder}
           />
+          {searchText && (
+            <button
+              type="button"
+              className={styles.searchClear}
+              onClick={() => {
+                onSearchTextChange("");
+                searchInputRef.current?.focus();
+              }}
+              aria-label="Очистить поиск"
+              title="Очистить поиск"
+            >
+              <CloseRoundedIcon fontSize="small" />
+            </button>
+          )}
         </label>
       )}
 
@@ -1334,7 +1368,7 @@ function GenericTable<T extends WithId>({
                 {visibleColumns.map(({ id, column }) => (
                   <td
                     key={id}
-                    title={String(getCellValue(row, column))}
+                    title={getCellText(row, column)}
                     className={routeTo ? styles.routedCell : undefined}
                   >
                     {routeTo ? (
@@ -1343,9 +1377,9 @@ function GenericTable<T extends WithId>({
                         className={styles.rowLink}
                         onClick={(event) => handleRowLinkClick(event, row)}
                       >
-                        {renderCellValue(getCellValue(row, column))}
+                        {highlightNode(getCellValue(row, column), searchQuery)}
                       </a>
-                    ) : renderCellValue(getCellValue(row, column))}
+                    ) : highlightNode(getCellValue(row, column), searchQuery)}
                   </td>
                 ))}
               </tr>
@@ -1412,11 +1446,8 @@ function GenericTable<T extends WithId>({
           (() => {
             if (!visibleColumns.some(({ id }) => id === openFilterColumnId)) return null;
 
-            const filterOptions = filterOptionsByColumn[openFilterColumnId] ?? [];
             const selectedValues = getSelectedValues(openFilterColumnId);
-            const visibleFilterOptions = filterOptions.filter((value) =>
-              includesNormalized(displayFilterValue(value), filterSearchText),
-            );
+            const visibleFilterOptions = matchFilterValues(filterOptionsByColumn[openFilterColumnId] ?? [], filterSearchText);
 
             return (
               <div
@@ -1434,18 +1465,14 @@ function GenericTable<T extends WithId>({
                   <input
                     type="text"
                     value={filterSearchText}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      filterSearchRef.current[openFilterColumnId] = value;
-                      setFilterSearchText(value);
-                    }}
+                    onChange={(event) => handleFilterSearchChange(openFilterColumnId, event.target.value)}
                     placeholder="Поиск"
                   />
                 </label>
 
                 <Checkbox
                   size="sm"
-                  checked={selectedValues.length === filterOptions.length}
+                  checked={visibleFilterOptions.length > 0 && visibleFilterOptions.every((value) => selectedValues.includes(value))}
                   onChange={(event) => handleToggleSelectAll(openFilterColumnId, event.target.checked)}
                   label="Выделить все"
                   labelClassName={styles.filterOption}

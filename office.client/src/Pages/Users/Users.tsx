@@ -13,7 +13,6 @@ import { RootState } from "../../Store";
 import { activeIndexSet } from "../../Store/usersTabsSlice";
 import useDebouncedValue from "../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../Hooks/usePersistedSearchText";
-import { includesNormalized } from "../../Components/GenericTable/searchUtils";
 
 type Column<T> =
   | { label: string; key: keyof T }  // обычная колонка
@@ -58,7 +57,7 @@ function userColumns(marks: Map<number, AttentionMark[]>): Column<OfficeUser>[] 
       label: "Имя",
       render: (g) => (
         <span className={styles.nameCell}>
-          {`${g.surname} ${g.name}`}
+          <span>{`${g.surname} ${g.name}`}</span>
           {/* one dot per reason, coloured like its chip */}
           {marks.get(g.id)?.map((mark) => (
             <span
@@ -84,6 +83,12 @@ function userColumns(marks: Map<number, AttentionMark[]>): Column<OfficeUser>[] 
       label: "Группы",
       render: (g) => g.officeGroup?.length ?? 0,
       sortValue: (g) => g.officeGroup?.length ?? 0,
+    },
+    {
+      // the last one: column ids are positional, and saved table settings refer to them
+      label: "Активность",
+      render: (g) => (g.actual === 1 ? "Активен" : "Неактивен"),
+      sortValue: (g) => (g.actual === 1 ? 1 : 0),
     },
   ];
 }
@@ -216,20 +221,11 @@ export default function Users() {
 
   const handleClick = (index: number) => setActiveIndexLocal(index);
 
-  const filteredData = useMemo(() => {
-    if (activeIndex === 0) {
-      return users.filter((u) =>
-        (!selectedChip || selectedChip.reasons.has(u.id))
-        && includesNormalized(`${u.surname ?? ""} ${u.name ?? ""}`, debouncedSearchText),
-      );
-    }
-
-    if (activeIndex === 1) {
-      return groups.filter((g) => includesNormalized(g.name ?? "", debouncedSearchText));
-    }
-
-    return roles.filter((r) => includesNormalized(r.name ?? "", debouncedSearchText));
-  }, [debouncedSearchText, users, groups, roles, activeIndex, selectedChip]);
+  const shownUsers = useMemo(
+    () => (selectedChip ? users.filter((u) => selectedChip.reasons.has(u.id)) : users),
+    [users, selectedChip],
+  );
+  const columns = useMemo(() => userColumns(reasonsByUser), [reasonsByUser]);
 
 
   return (
@@ -277,21 +273,21 @@ export default function Users() {
 
       {activeIndex === 0 && (
         <GenericTable<OfficeUser>
-          data={filteredData as OfficeUser[]}
-          columns={userColumns(reasonsByUser)}
+          data={shownUsers}
+          columns={columns}
           routeTo="/Users/Edit"
           loading={loading}
           addOption={false}
           tableStateKey="users-list"
           searchText={searchText}
           onSearchTextChange={setSearchText}
-          highlightQuery={debouncedSearchText}
+          searchQuery={debouncedSearchText}
         />
       )}
 
       {activeIndex === 1 && (
         <GenericTable<OfficeGroup>
-          data={filteredData as OfficeGroup[]}
+          data={groups}
           columns={groupColumns}
           routeTo="/Groups/Edit"
           loading={loading}
@@ -299,13 +295,13 @@ export default function Users() {
           tableStateKey="groups-list"
           searchText={searchText}
           onSearchTextChange={setSearchText}
-          highlightQuery={debouncedSearchText}
+          searchQuery={debouncedSearchText}
         />
       )}
 
       {activeIndex === 2 && (
         <GenericTable<OfficeRole>
-          data={filteredData as OfficeRole[]}
+          data={roles}
           columns={roleColumns}
           routeTo="/Roles/Edit"
           loading={loading}
@@ -313,7 +309,7 @@ export default function Users() {
           tableStateKey="roles-list"
           searchText={searchText}
           onSearchTextChange={setSearchText}
-          highlightQuery={debouncedSearchText}
+          searchQuery={debouncedSearchText}
         />
       )}
     </>

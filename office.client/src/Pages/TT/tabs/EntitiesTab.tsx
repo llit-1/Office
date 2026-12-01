@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import GenericTable, { type Column } from "../../../Components/GenericTable/GenericTable";
-import { includesNormalized } from "../../../Components/GenericTable/searchUtils";
 import useDebouncedValue from "../../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../../Hooks/usePersistedSearchText";
 import { callApi, get } from "../../../Services/api";
@@ -54,11 +53,6 @@ export default function EntitiesTab() {
     };
   }, [reloadKey]);
 
-  const filteredItems = useMemo(
-    () => items.filter((item) => includesNormalized(`${item.name ?? ""} ${ownerLabel(item.owner)}`, debouncedSearchText)),
-    [debouncedSearchText, items],
-  );
-
   const handleSaved = useCallback(() => {
     setEditingId(undefined);
     setReloadKey((key) => key + 1);
@@ -67,7 +61,7 @@ export default function EntitiesTab() {
   return (
     <>
       <GenericTable<EntityListItem>
-        data={filteredItems}
+        data={items}
         columns={columns}
         loading={loading}
         addOption
@@ -77,7 +71,7 @@ export default function EntitiesTab() {
         searchPlaceholder="Поиск"
         searchText={searchText}
         onSearchTextChange={setSearchText}
-        highlightQuery={debouncedSearchText}
+        searchQuery={debouncedSearchText}
       />
       <EntityEditModal
         isOpen={editingId !== undefined}

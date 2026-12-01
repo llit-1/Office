@@ -27,6 +27,7 @@
 
 .tableSearch input {
   width: 100%;
+  min-width: 0;
   height: 100%;
   border: 0;
   outline: 0;
@@ -37,6 +38,26 @@
 
 .tableSearch input::placeholder {
   color: var(--color-text-subtle);
+}
+
+.searchClear {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin-right: calc(-1 * var(--space-1));
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.searchClear:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
 }
 
 .density_compact {
@@ -258,11 +279,12 @@
   font-weight: 600;
 }
 
-.tableWrapper mark {
+.tableWrapper mark,
+.filterMenu mark {
   background: var(--color-highlight);
   color: inherit;
-  padding: 0 4px;
-  border-radius: var(--radius-sm);
+  padding: 0;
+  border-radius: 2px;
 }
 
 .filterOptionsList {
