@@ -5,6 +5,7 @@ import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import StorefrontRoundedIcon from "@mui/icons-material/StorefrontRounded";
 import SyncRoundedIcon from "@mui/icons-material/SyncRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import Button from "../../Components/Button/Button";
 import Select from "../../Components/Select/Select";
 import StatePanel from "../../Components/StatePanel/StatePanel";
@@ -14,6 +15,7 @@ import BlockModal from "./components/BlockModal";
 import BlocksPanel from "./components/BlocksPanel";
 import MenuImportModal, { type ImportKind } from "./components/MenuImportModal";
 import SalesLoadModal from "./components/SalesLoadModal";
+import StopLogsModal from "./components/StopLogsModal";
 import OrdersPanel from "./components/OrdersPanel";
 import { getRequestErrorMessage, getRequestLocations } from "./deliveryRequests.api";
 import type { RequestLocation } from "./deliveryRequests.types";
@@ -37,6 +39,7 @@ export default function DeliveryRequestsPage() {
   const [blockOpen, setBlockOpen] = useState(false);
   const [importKind, setImportKind] = useState<ImportKind | null>(null);
   const [salesOpen, setSalesOpen] = useState(false);
+  const [stopLogsOpen, setStopLogsOpen] = useState(false);
   const [blocksReloadKey, setBlocksReloadKey] = useState(0);
   const [blocked, setBlocked] = useState<boolean | null>(null);
   const [notice, setNotice] = useState("");
@@ -119,6 +122,15 @@ export default function DeliveryRequestsPage() {
         <div className={styles.toolbarActions}>
           <Button
             variant="secondary"
+            className={styles.toolbarActionStopLogs}
+            leadingIcon={<HistoryRoundedIcon fontSize="small" />}
+            onClick={() => setStopLogsOpen(true)}
+            disabled={!location}
+          >
+            Логи стопов
+          </Button>
+          <Button
+            variant="secondary"
             className={styles.toolbarActionImportMenu}
             leadingIcon={<SyncRoundedIcon fontSize="small" />}
             onClick={() => setImportKind("menu")}
@@ -195,6 +207,7 @@ export default function DeliveryRequestsPage() {
           setNotice(`Продажи за ${new Date(`${date}T00:00:00`).toLocaleDateString("ru-RU")} подгружены.`);
         }}
       />
+      <StopLogsModal location={stopLogsOpen ? location : null} onClose={() => setStopLogsOpen(false)} />
       <MenuImportModal
         isOpen={importKind !== null}
         kind={importKind ?? "menu"}

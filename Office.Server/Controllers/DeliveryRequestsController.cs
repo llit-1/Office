@@ -51,6 +51,14 @@ public sealed class DeliveryRequestsController(
     private string LogApiUrl => (configuration["DeliveryMenuApi:LogUrl"]
         ?? "https://yeapi.ludilove.ru/api/Log").TrimEnd('/');
 
+    private string StopApiUrl => (configuration["DeliveryMenuApi:StopUrl"]
+        ?? "https://yeapi.ludilove.ru/api/stop").TrimEnd('/');
+
+    private string MenuApiBaseUrl => (configuration["DeliveryMenuApi:BaseUrl"]
+        ?? "https://yeapi.ludilove.ru/itemmanager").TrimEnd('/');
+
+    private const int MaxStopLogDays = 92;
+
     private static readonly System.Text.RegularExpressions.Regex EatsIdPattern = new(@"^[\w-]{1,64}$");
 
     /// <summary>Сваггер yeapi объявляет Bearer JWT; пока токен не задан, запрос уходит без заголовка.</summary>
@@ -243,6 +251,94 @@ public sealed class DeliveryRequestsController(
         }
     }
 
+    /// <summary>Журнал постановки и снятия стопов по точке за период (даты создания записи, включительно).</summary>
+    [Authorize(Roles = RequestRoles)]
+    [HttpGet("locations/{locationGuid:guid}/stop-logs")]
+    public async Task<ActionResult<IReadOnlyList<StopLogEntryDto>>> StopLogs(
+        Guid locationGuid,
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        if (await ResolveLocationAsync(locationGuid, cancellationToken) is null)
+            return LocationNotAllowed();
+        if (from == default || to == default)
+            return BadRequest(new { message = "Укажите период." });
+        if (to < from)
+            return BadRequest(new { message = "Дата окончания не может быть раньше даты начала." });
+        if (to.DayNumber - from.DayNumber > MaxStopLogDays)
+            return BadRequest(new { message = $"Период не должен быть длиннее {MaxStopLogDays} дней." });
+
+        var url = $"{StopApiUrl}/logs?location={locationGuid}&from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
+        List<StopLogEntryDto> entries;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var response = await httpClientFactory.CreateClient("DeliveryMenuApi").SendAsync(request, cancellationToken);
+            var content = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("yeapi stop logs for {Location} returned {StatusCode}: {Response}", locationGuid, (int)response.StatusCode, content);
+                return StatusCode(StatusCodes.Status502BadGateway, new { message = "Не удалось получить логи стопов." });
+            }
+
+            entries = string.IsNullOrWhiteSpace(content)
+                ? []
+                : JsonSerializer.Deserialize<List<StopLogEntryDto>>(content, JsonOptions) ?? [];
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            logger.LogWarning(exception, "Could not load yeapi stop logs for {Location}", locationGuid);
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Сервис стопов недоступен. Попробуйте позже." });
+        }
+
+        // yeapi подставляет названия только для позиций меню доставки; остальные берём из справочника R-Keeper.
+        if (entries.Any(x => string.IsNullOrWhiteSpace(x.ItemName))
+            && await GetReferenceItemNamesAsync(cancellationToken) is { } names)
+        {
+            entries = entries
+                .Select(x => string.IsNullOrWhiteSpace(x.ItemName) && names.TryGetValue(x.Item, out var name)
+                    ? x with { ItemName = name }
+                    : x)
+                .ToList();
+        }
+
+        return Ok(entries);
+    }
+
+    /// <summary>Названия позиций справочника R-Keeper по коду; null — справочник недоступен.</summary>
+    private async Task<Dictionary<int, string>?> GetReferenceItemNamesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await httpClientFactory.CreateClient("DeliveryMenuApi")
+                .GetAsync($"{MenuApiBaseUrl}/getmenu", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            var reference = JsonSerializer.Deserialize<StopMenuReferenceDto>(
+                await response.Content.ReadAsStringAsync(cancellationToken), JsonOptions);
+            var names = new Dictionary<int, string>();
+            void Collect(IEnumerable<StopMenuCategoryDto> categories)
+            {
+                foreach (var category in categories)
+                {
+                    foreach (var item in category.Items ?? [])
+                        if (item.Code > 0 && !string.IsNullOrWhiteSpace(item.Name))
+                            names.TryAdd(item.Code, item.Name.Trim());
+                    Collect(category.Categories ?? []);
+                }
+            }
+            Collect(reference?.Categories ?? []);
+            return names;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            logger.LogWarning(exception, "Could not load R-Keeper reference names for stop logs");
+            return null;
+        }
+    }
+
     /// <summary>
     /// Отправляет запрос в yeapi и отдаёт ответ Яндекса как есть: его структура в портале не разбирается.
     /// </summary>
@@ -408,6 +504,18 @@ public sealed class DeliveryRequestsController(
 }
 
 public sealed record DeliveryRequestLocationDto(Guid Guid, string Name, int? RkCode, int? AggregatorsCode);
+
+/// <summary>Запись журнала стопов yeapi: Type — Create (поставлен) или Delete (снят); время московское.</summary>
+public sealed record StopLogEntryDto(
+    int Id,
+    int Item,
+    string? ItemName,
+    DateTime Begin,
+    DateTime End,
+    int PermissionLevel,
+    string User,
+    DateTime Created,
+    string Type);
 
 public sealed class BlockRequest
 {

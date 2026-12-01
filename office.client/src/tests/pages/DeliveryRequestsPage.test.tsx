@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -19,6 +19,7 @@ const { api } = vi.hoisted(() => ({
     getOrdersHistory: vi.fn(),
     getOrdersDetails: vi.fn(),
     getOrderLogs: vi.fn(),
+    getStopLogs: vi.fn(),
     getRequestErrorMessage: (_error: unknown, fallback: string) => fallback,
   },
 }));
@@ -70,6 +71,47 @@ it("loads blocks and today's orders as soon as a location is picked", async () =
   expect(await screen.findByText("Блокировок нет — точка принимает заказы.")).toBeInTheDocument();
   // Отдельный бейдж «Принимает заказы» не нужен — это и так видно по пустому списку блокировок.
   expect(screen.queryByText("Принимает заказы")).not.toBeInTheDocument();
+});
+
+it("opens stop logs of the picked location only after a location is chosen", async () => {
+  const user = userEvent.setup();
+  api.getStopLogs.mockResolvedValue([
+    { id: 2, item: 832608, itemName: "Булочка Неаполитанская", begin: "2026-11-24T10:00:00", end: "2026-11-25T00:00:00", permissionLevel: 2, user: "Петрова", created: "2026-11-24T10:00:01", type: "Create" },
+    { id: 1, item: 832518, itemName: null, begin: "2026-11-23T09:00:00", end: "2026-11-23T12:00:00", permissionLevel: 1, user: "Аудитор", created: "2026-11-23T12:00:00", type: "Delete" },
+  ]);
+  mount();
+
+  const button = await screen.findByRole("button", { name: "Логи стопов" });
+  expect(button).toBeDisabled();
+
+  await pickLocation(user);
+  await user.click(screen.getByRole("button", { name: "Логи стопов" }));
+
+  // Дата не подставляется: пока её не выбрали, запроса нет.
+  expect(await screen.findByText("Выберите дату.")).toBeInTheDocument();
+  expect(api.getStopLogs).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Дата"), { target: { value: "2026-11-24" } });
+
+  const list = await screen.findByRole("list", { name: "Логи стопов" });
+  expect(api.getStopLogs).toHaveBeenCalledWith("shop-1", "2026-11-24", "2026-11-24");
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toHaveTextContent("Булочка Неаполитанская");
+  expect(rows[0]).toHaveTextContent("Поставлен");
+  expect(rows[0]).toHaveTextContent("Яндекс · Петрова");
+  // Окончание стопа не показываем — только начало.
+  expect(rows[0]).not.toHaveTextContent("25.11");
+  expect(rows[1]).toHaveTextContent("Позиция 832518");
+  expect(rows[1]).toHaveTextContent("Снят");
+
+  await user.type(screen.getByLabelText("Поиск"), "аудит");
+  const filtered = within(screen.getByRole("list", { name: "Логи стопов" })).getAllByRole("listitem");
+  expect(filtered).toHaveLength(1);
+  expect(filtered[0]).toHaveTextContent("Позиция 832518");
+
+  await user.clear(screen.getByLabelText("Поиск"));
+  await user.type(screen.getByLabelText("Поиск"), "круассан");
+  expect(screen.getByText("Ничего не нашлось.")).toBeInTheDocument();
 });
 
 it("opens the location from the address without choosing it again", async () => {

@@ -7,6 +7,7 @@ import type {
   OrdersHistoryPayload,
   OrderLogEntry,
   RequestLocation,
+  StopLogEntry,
   UnblockPayload,
   YandexResponse,
 } from "./deliveryRequests.types";
@@ -31,7 +32,13 @@ export const getOrdersHistory = (payload: OrdersHistoryPayload) => post<YandexRe
 export const getOrderLogs = (eatsId: string) =>
   get<OrderLogEntry[]>(`${baseUrl}/orders/${encodeURIComponent(eatsId)}/logs`);
 
-export const getOrdersDetails = (payload: OrdersDetailsPayload) => post<YandexResponse>(`${baseUrl}/orders/details`, payload);
+/** Журнал стопов точки; from и to — «yyyy-MM-dd», включительно. */
+export const getStopLogs = (locationGuid: string, from: string, to: string) =>
+  get<StopLogEntry[]>(
+    `${baseUrl}/locations/${encodeURIComponent(locationGuid)}/stop-logs?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+  );
+
+export const getOrdersDetails =(payload: OrdersDetailsPayload) => post<YandexResponse>(`${baseUrl}/orders/details`, payload);
 
 const SERVER_MESSAGE_STATUSES = new Set([400, 404, 409, 422, 502]);
 

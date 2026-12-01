@@ -27,16 +27,22 @@ public class DeliveryRequestsControllerTests
         public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.OK;
         public string ResponseBody { get; set; } = "{\"blocks\":[]}";
         public string ResponseContentType { get; set; } = "application/json";
+        public List<string> RequestUrls { get; } = [];
+        /// <summary>Ответы по пути запроса; остальные пути получают общий StatusCode и ResponseBody.</summary>
+        public Dictionary<string, (HttpStatusCode Status, string Body)> ByPath { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            var path = request.RequestUri!.AbsolutePath;
+            RequestUrls.Add(request.RequestUri.PathAndQuery);
             Requests.Add((
-                request.RequestUri!.AbsolutePath,
+                path,
                 request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken)));
 
-            return new HttpResponseMessage(StatusCode)
+            var (status, body) = ByPath.TryGetValue(path, out var byPath) ? byPath : (StatusCode, ResponseBody);
+            return new HttpResponseMessage(status)
             {
-                Content = new StringContent(ResponseBody, Encoding.UTF8, ResponseContentType),
+                Content = new StringContent(body, Encoding.UTF8, ResponseContentType),
             };
         }
     }
@@ -87,6 +93,8 @@ public class DeliveryRequestsControllerTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["DeliveryMenuApi:YandexUrl"] = "https://yeapi.test/yandex",
+            ["DeliveryMenuApi:StopUrl"] = "https://yeapi.test/api/stop",
+            ["DeliveryMenuApi:BaseUrl"] = "https://yeapi.test/itemmanager",
         }).Build();
 
         var handler = new FakeYandexHandler();
@@ -118,6 +126,50 @@ public class DeliveryRequestsControllerTests
         To = new DateTime(2026, 9, 16, 18, 30, 0),
         Message = "  Ремонт печи  ",
     };
+
+    [Fact]
+    public async Task StopLogsAskYeapiForPeriodAndFillNamesFromReference()
+    {
+        using var fixture = Create();
+        // 832518 есть в меню доставки — название пришло от yeapi; 832608 только в справочнике R-Keeper.
+        fixture.Handler.ByPath["/api/stop/logs"] = (HttpStatusCode.OK, """
+            [{"id":2,"location":"00000000-0000-0000-0000-000000000001","item":832608,"itemName":null,"begin":"2026-11-24T10:00:00","end":"2026-11-25T00:00:00","permissionLevel":2,"user":"Петрова","created":"2026-11-24T10:00:01","type":"Create"},
+             {"id":1,"location":"00000000-0000-0000-0000-000000000001","item":832518,"itemName":"Бриошь","begin":"2026-11-23T09:00:00","end":"2026-11-23T12:00:00","permissionLevel":1,"user":"Аудитор","created":"2026-11-23T12:00:00","type":"Delete"}]
+            """);
+        fixture.Handler.ByPath["/itemmanager/getmenu"] = (HttpStatusCode.OK,
+            """{"categories":[{"code":3,"name":"Выпечка","categories":[],"items":[{"code":832608,"name":"Булочка Неаполитанская","price":12500}]}]}""");
+
+        var result = await fixture.Controller.StopLogs(ShopGuid, new DateOnly(2026, 11, 18), new DateOnly(2026, 11, 25), CancellationToken.None);
+
+        var entries = Assert.IsAssignableFrom<IReadOnlyList<StopLogEntryDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(["Булочка Неаполитанская", "Бриошь"], entries.Select(x => x.ItemName));
+        Assert.Equal(new DateTime(2026, 11, 24, 10, 0, 1), entries[0].Created);
+        Assert.Contains($"/api/stop/logs?location={ShopGuid}&from=2026-11-18&to=2026-11-25", fixture.Handler.RequestUrls);
+    }
+
+    [Fact]
+    public async Task StopLogsRejectForeignLocationAndBadPeriodWithoutCallingYeapi()
+    {
+        using var fixture = Create();
+
+        var foreign = await fixture.Controller.StopLogs(NoDeliveryShopGuid, new DateOnly(2026, 11, 18), new DateOnly(2026, 11, 25), CancellationToken.None);
+        var reversed = await fixture.Controller.StopLogs(ShopGuid, new DateOnly(2026, 11, 25), new DateOnly(2026, 11, 18), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status404NotFound, Assert.IsType<ObjectResult>(foreign.Result).StatusCode);
+        Assert.IsType<BadRequestObjectResult>(reversed.Result);
+        Assert.Empty(fixture.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task StopLogsReportUnavailableService()
+    {
+        using var fixture = Create();
+        fixture.Handler.ByPath["/api/stop/logs"] = (HttpStatusCode.InternalServerError, "boom");
+
+        var result = await fixture.Controller.StopLogs(ShopGuid, new DateOnly(2026, 11, 18), new DateOnly(2026, 11, 25), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status502BadGateway, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+    }
 
     [Fact]
     public async Task BlockForwardsTrimmedPayloadWithSecondsInPeriod()

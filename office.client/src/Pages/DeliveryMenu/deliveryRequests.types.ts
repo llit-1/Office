@@ -5,6 +5,20 @@ export interface RequestLocation {
   aggregatorsCode: number | null;
 }
 
+/** Запись журнала стопов: Create — стоп поставлен, Delete — снят. Время московское, без зоны. */
+export interface StopLogEntry {
+  id: number;
+  item: number;
+  itemName: string | null;
+  begin: string;
+  end: string;
+  /** 1 — стоп аудитора, 2 — быстрый стоп кассы («Стопы (Яндекс)»). */
+  permissionLevel: number;
+  user: string;
+  created: string;
+  type: string;
+}
+
 /** Ответ Яндекса портал не разбирает: показываем таблицу по факту и сырой JSON. */
 export type YandexResponse = unknown;
 
