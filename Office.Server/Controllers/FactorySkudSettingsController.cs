@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Office.Server.DbContexts.RKNETDB;
 using Office.Server.DbContexts.RKNETDB.Models;
+using Office.Server.Factory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,7 +19,7 @@ namespace Office.Server.Controllers
     /// </summary>
     [Route("api/FactorySkud")]
     [ApiController]
-    [Authorize(Roles = "FactoryPerson")]
+    [Authorize(Roles = FactoryRoles.Full)]
     public class FactorySkudSettingsController : ControllerBase
     {
         // Длины колонок в БД.

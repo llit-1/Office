@@ -127,12 +127,11 @@
 .sectionHeading h2, .contentHeading h2 { margin: 4px 0 0; font-size: 24px; line-height: 1.1; }
 .sectionHeading p, .contentHeading p { margin: 0; color: var(--kl-muted); font-size: 14px; font-weight: 700; }
 
-/* Плитки разделов — тот же стиль, что и у карточек папок внутри раздела (folderCard),
-   но чуть крупнее и заметнее — это каталоги верхнего уровня. */
-.sectionGrid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+/* Плитки разделов — каталоги верхнего уровня: обложка сверху, название под ней во всю ширину плитки. */
+.sectionGrid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
 .sectionCard {
   width: 100%;
-  min-height: 84px;
+  min-height: 224px;
   padding: 0;
   overflow: hidden;
   position: relative;
@@ -147,18 +146,16 @@
 .sectionCard:hover { border-color: var(--color-primary-border); background: color-mix(in srgb, var(--color-surface) 92%, var(--kl-orange) 8%); }
 .addSectionCard { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 16px; color: var(--color-border-strong); font-family: var(--font-body); font-size: 16px; font-weight: 600; }
 .addIcon { color: var(--color-border-strong); font-family: inherit; font-size: 34px; font-weight: 300; line-height: .7; }
-.sectionOpenButton { width: 100%; height: 100%; min-height: 84px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: inherit; text-align: left; text-decoration: none; font: inherit; cursor: pointer; }
-.sectionOpenButtonManaged { padding-right: 52px; }
+.sectionOpenButton { width: 100%; height: 100%; min-height: 224px; padding: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 20px; border: 0; background: transparent; color: inherit; text-align: left; text-decoration: none; font: inherit; cursor: pointer; }
 .sectionOpenButton:disabled { cursor: default; }
 .settingsCard {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   position: absolute;
   z-index: 2;
-  top: 50%;
-  right: 10px;
-  transform: translateY(-50%);
+  top: 12px;
+  right: 12px;
   display: grid;
   place-items: center;
   border: 1px solid var(--kl-line);
@@ -169,14 +166,14 @@
   opacity: 0;
   transition: opacity .15s ease-in-out, background .15s ease-in-out;
 }
-.sectionCard:hover .settingsCard { opacity: 1; }
+.sectionCard:hover .settingsCard, .settingsCard:focus-visible { opacity: 1; }
 .settingsCard:hover { background: var(--color-border); }
 .settingsIcon { width: 16px !important; height: 16px !important; flex: none; }
 .inactiveSection { opacity: .62; cursor: default; }
 .inactiveBadge { flex: none; padding: 4px 8px; border-radius: var(--radius-pill); background: var(--color-danger-surface); color: var(--color-danger-on-surface); font-size: var(--font-size-caption); font-weight: 800; white-space: nowrap; }
 .sectionIcon {
-  width: 46px;
-  height: 46px;
+  width: 88px;
+  height: 88px;
   flex: none;
   display: grid;
   place-items: center;
@@ -186,11 +183,11 @@
   color: var(--kl-orange);
 }
 .sectionIcon img { width: 100%; height: 100%; object-fit: contain; }
-.sectionIcon svg { width: 40px; height: 40px; }
-.sectionCardBody { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.sectionIcon svg { width: 88px; height: 88px; }
+.sectionCardBody { width: 100%; min-width: 0; margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
 .sectionTitleRow { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.sectionTitleRow strong { min-width: 0; overflow: hidden; font-family: var(--font-heading); font-size: 16.5px; line-height: 1.2; letter-spacing: normal; text-overflow: ellipsis; white-space: nowrap; }
-.sectionCardBody small { overflow: hidden; color: var(--color-text-subtle); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.sectionTitleRow strong { min-width: 0; display: -webkit-box; overflow: hidden; font-family: var(--font-heading); font-size: 20px; line-height: 1.2; letter-spacing: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sectionCardBody small { overflow: hidden; color: var(--color-text-subtle); font-size: 14px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Домашний экран: сетка разделов слева, Недавние/Избранное — колонкой справа */
 .homeLayout { display: flex; align-items: flex-start; gap: 20px; }
@@ -304,12 +301,14 @@
 .fileSection + .fileSection { margin-top: 16px; }
 .folderSection h3, .fileSection h3 { margin: 0 12px 12px; color: var(--kl-ink); font-size: 16px; }
 .folderSection h3 span, .fileSection h3 span { margin-left: 4px; color: var(--color-text-subtle); font-size: 13px; font-weight: 600; }
-.folderGrid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
-.folderCard { min-height: 66px; padding: 8px 12px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--kl-line); border-radius: var(--radius-control); background: var(--color-surface); color: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.folderGrid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+.folderCard { min-height: 96px; padding: 12px 16px; display: flex; align-items: center; gap: 16px; border: 1px solid var(--kl-line); border-radius: var(--radius-control); background: var(--color-surface); color: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
 .folderCard:hover { border-color: var(--color-primary-border); background: color-mix(in srgb, var(--color-surface) 92%, var(--kl-orange) 8%); }
-.folderCardIcon { width: 34px; height: 34px; flex: none; object-fit: contain; }
+.folderCardIcon { width: 52px; height: 52px; flex: none; object-fit: contain; }
+.folderTypeIcon.folderTypeIcon { width: 52px; height: 52px; }
+.folderTypeIcon svg { width: 28px !important; height: 28px !important; }
 .folderCardBody { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
-.folderCard strong { overflow: hidden; font-size: 15px; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.folderCard strong { display: -webkit-box; overflow: hidden; font-size: 17px; line-height: 1.2; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .folderCard small { color: var(--color-text-subtle); font-size: 12px; }
 .folderArrow { color: var(--color-border-strong); font-size: 18px; }
 
@@ -399,13 +398,17 @@
   .homeMain, .sections, .sectionGrid { width: 100%; min-width: 0; }
   .folderGrid, .sectionGrid { grid-template-columns: minmax(0, 1fr); }
   .sectionGrid { gap: 8px; }
-  .sectionCard, .sectionOpenButton { min-height: 78px; }
-  .sectionOpenButton { padding-block: 12px; }
-  .sectionIcon { width: 42px; height: 42px; }
-  .sectionIcon svg { width: 36px; height: 36px; }
+  .sectionCard, .sectionOpenButton { min-height: 104px; }
+  .sectionOpenButton { padding: 16px; flex-direction: row; align-items: center; gap: 16px; }
+  .sectionOpenButtonManaged { padding-right: 60px; }
+  .sectionCardBody { width: auto; margin-top: 0; flex: 1; }
+  .sectionIcon { width: 64px; height: 64px; }
+  .sectionIcon svg { width: 64px; height: 64px; }
+  .sectionTitleRow strong { font-size: 18px; }
+  .settingsCard { top: 50%; transform: translateY(-50%); }
   .sectionCard:hover { border-color: var(--kl-line); }
   .settingsCard { opacity: 1; }
-  .addSectionCard { min-height: 68px; }
+  .addSectionCard { min-height: 72px; }
   .personalArea { width: 100%; gap: 16px; overflow: visible; }
   .personalBlock {
     width: 100%;
@@ -432,9 +435,8 @@
   .breadcrumbs a { min-height: 42px; padding-block: 8px; font-size: 13px; }
   .browserContent, .folderSection, .fileSection, .folderGrid, .fileList { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
   .folderGrid { gap: 8px; overflow: hidden; }
-  .folderCard { width: 100%; min-width: 0; max-width: 100%; min-height: 60px; padding: 8px 12px; overflow: hidden; box-sizing: border-box; }
+  .folderCard { width: 100%; min-width: 0; max-width: 100%; min-height: 80px; padding: 12px; overflow: hidden; box-sizing: border-box; }
   .folderCardBody, .folderCard strong { min-width: 0; max-width: 100%; }
-  .folderCard strong { display: block; }
   .fileListHeader { display: none; }
   .fileRow, .fileRow.fileListWithMatch { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
   .fileLocation { grid-column: 1; padding-left: 52px; }
@@ -475,13 +477,6 @@
 
 @media (max-width: 480px) {
   .shell { padding-inline: 8px; }
-  .sectionCard, .sectionOpenButton { min-height: 72px; }
-  .sectionOpenButton { padding: 8px 12px; gap: 12px; }
-  .sectionOpenButtonManaged { padding-right: 52px; }
-  .sectionIcon { width: 40px; height: 40px; }
-  .sectionTitleRow strong { font-size: 15.5px; }
-  .sectionCardBody small { font-size: 12px; }
-  .settingsCard { right: 8px; width: 34px; height: 34px; }
   .sectionCardBody small { display: -webkit-box; overflow: hidden; white-space: normal; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .breadcrumbs { margin-top: 8px; }
   .folderSection h3, .fileSection h3 { margin-inline: 4px; }

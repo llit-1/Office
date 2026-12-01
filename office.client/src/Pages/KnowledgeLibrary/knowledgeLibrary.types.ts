@@ -10,10 +10,8 @@ export interface KnowledgeSection {
 export interface KnowledgeAdminSection extends KnowledgeSection {
   rootPath: string;
   isActive: boolean;
-  availableToAll: boolean;
   sortOrder: number;
   indexError: string | null;
-  roleIds: number[];
 }
 
 export interface KnowledgeEntry {
@@ -51,19 +49,11 @@ export interface KnowledgePersonalEntry {
   activityAtUtc: string;
 }
 
-export interface KnowledgeRole {
-  id: number;
-  name: string;
-  role: string;
-}
-
 export interface KnowledgeSectionPayload {
   title: string;
   description: string;
   rootPath: string;
   isActive: boolean;
-  availableToAll: boolean;
   sortOrder: number;
-  roleIds: number[];
   cover?: File | null;
 }

@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
-import { useDispatch } from "react-redux";
+import { useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { useSearchParams } from "react-router-dom";
 import GenericTable, { type Column } from "../../Components/GenericTable/GenericTable";
-import { includesNormalized } from "../../Components/GenericTable/searchUtils";
 import TabNavigation from "../../Components/TabNaviagtion/TabNavigation";
 import useDebouncedValue from "../../Hooks/useDebouncedValue";
 import usePersistedSearchText from "../../Hooks/usePersistedSearchText";
 import { FactoryPersonWithNav } from "../../Interfaces/Users";
 import { callApi, get } from "../../Services/api";
+import type { RootState } from "../../Store";
 import { visibleSet, pathSet } from "../../Store/stateForBackButtonSlice";
 import { titleSet } from "../../Store/stateForPageTitleSlice";
 import styles from "./FactoryPerson.module.css";
@@ -15,12 +15,12 @@ import FactoryDictionariesTab, { FactoryDictionaryPicker } from "./FactoryDictio
 import FactorySkudTab, { FactorySkudPicker } from "./FactorySkudTab";
 import FactoryStructureTab from "./FactoryStructureTab";
 
-// Вкладки страницы: ключ в ?tab= (у первой ключа нет).
+// Вкладки страницы: ключ в ?tab= (у первой ключа нет). fullOnly — только для полной роли раздела.
 const TABS = [
   { key: "", label: "Сотрудники" },
   { key: "structure", label: "Структура" },
-  { key: "dictionaries", label: "Справочники" },
-  { key: "skud", label: "СКУД" },
+  { key: "dictionaries", label: "Справочники", fullOnly: true },
+  { key: "skud", label: "СКУД", fullOnly: true },
 ];
 
 const personColumns: Column<FactoryPersonWithNav>[] = [
@@ -103,7 +103,10 @@ export default function FactoryPersonPage() {
   const tableStateKey = "factory-person-list";
   const dispatch = useDispatch();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.key && tab.key === searchParams.get("tab")));
+  const isFullAccess = useSelector((state: RootState) => state.userData.roles.includes("FactoryPerson"));
+  const tabs = TABS.filter((tab) => isFullAccess || !tab.fullOnly);
+  const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.key && tab.key === searchParams.get("tab")));
+  const activeTab = tabs[activeIndex].key;
   const [searchText, setSearchText] = usePersistedSearchText(tableStateKey);
   const debouncedSearchText = useDebouncedValue(searchText);
   const [persons, setPersons] = useState<FactoryPersonWithNav[]>([]);
@@ -126,43 +129,37 @@ export default function FactoryPersonPage() {
     loadPersons();
   }, [dispatch]);
 
-  const handleClick = (index: number) => setSearchParams(index === 0 ? {} : { tab: TABS[index].key }, { replace: true });
-
-  const filteredData = useMemo(() => {
-    return persons.filter((p) =>
-      includesNormalized(`${p.surname ?? ""} ${p.name ?? ""}`, debouncedSearchText),
-    );
-  }, [debouncedSearchText, persons]);
+  const handleClick = (index: number) => setSearchParams(index === 0 ? {} : { tab: tabs[index].key }, { replace: true });
 
   return (
     <>
       <div className={styles.tt_wrapper}>
         <div className={styles.tabAndSearchWrapper}>
           <TabNavigation
-            items={TABS.map((tab) => tab.label)}
+            items={tabs.map((tab) => tab.label)}
             activeIndex={activeIndex}
             onChange={handleClick}
           />
-          {activeIndex === 2 ? <FactoryDictionaryPicker /> : null}
-          {activeIndex === 3 ? <FactorySkudPicker /> : null}
+          {activeTab === "dictionaries" ? <FactoryDictionaryPicker /> : null}
+          {activeTab === "skud" ? <FactorySkudPicker /> : null}
         </div>
       </div>
 
-      {activeIndex === 0 ? (
+      {activeTab === "" ? (
         <GenericTable<FactoryPersonWithNav>
-          data={filteredData}
+          data={persons}
           columns={personColumns}
           routeTo="/FactoryPerson/Edit"
           loading={loading}
           addOption={true}
           tableStateKey={tableStateKey}
-          highlightQuery={debouncedSearchText}
+          searchQuery={debouncedSearchText}
           searchText={searchText}
           onSearchTextChange={setSearchText}
         />
-      ) : activeIndex === 1 ? (
+      ) : activeTab === "structure" ? (
         <FactoryStructureTab />
-      ) : activeIndex === 2 ? (
+      ) : activeTab === "dictionaries" ? (
         <FactoryDictionariesTab />
       ) : (
         <FactorySkudTab />

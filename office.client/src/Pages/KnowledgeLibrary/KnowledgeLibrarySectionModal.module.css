@@ -4,8 +4,8 @@
   --editor-text: var(--color-text);
   --editor-muted: var(--color-text-muted);
   --editor-line: var(--color-border);
-  width: min(980px, calc(100vw - 28px)) !important;
-  max-width: 980px !important;
+  width: min(640px, calc(100vw - 28px)) !important;
+  max-width: 640px !important;
   max-height: calc(100dvh - 28px) !important;
   border: 0 !important;
   outline: none !important;
@@ -15,22 +15,6 @@
 
 .editorBody {
   padding: 0;
-  background: color-mix(in srgb, var(--color-bg) 68%, var(--color-surface) 32%);
-}
-
-.modalHeading {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.modalHeading > span {
-  color: var(--editor-text);
-  font-family: var(--font-heading);
-  letter-spacing: normal;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.15;
 }
 
 .form {
@@ -39,9 +23,15 @@
   flex-direction: column;
 }
 
+.content {
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
 .error {
-  margin: 16px 20px 0;
-  padding: 12px 12px;
+  padding: var(--space-3);
   border: 1px solid var(--color-danger-border);
   border-radius: var(--radius-control);
   background: var(--color-danger-surface);
@@ -50,94 +40,39 @@
   font-weight: 600;
 }
 
-.editorLayout {
-  padding: 12px;
+.identity {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 226px;
+  grid-template-columns: 116px minmax(0, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: var(--space-5);
 }
 
-.mainColumn,
-.sideColumn {
+.fields,
+.pathBlock {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
-.formSection,
-.sideCard {
-  border: 1px solid var(--editor-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-.formSection {
-  padding: 16px;
-}
-
-.sectionHeader {
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--editor-line);
-}
-
-.sectionHeader h4,
-.sideHeader h4,
-.activationRow h4 {
-  margin: 0;
-  color: var(--editor-text);
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.sectionHeader p,
-.sideHeader p,
-.activationRow p {
-  margin: 4px 0 0;
-  color: var(--editor-muted);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.pathBlock {
+  gap: var(--space-2);
 }
 
 .pathInput {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-
-.pathInput button {
-  min-width: 126px;
-  padding: 0 16px;
-  border: 1px solid color-mix(in srgb, var(--editor-accent) 65%, var(--editor-line));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--color-surface) 90%, var(--editor-accent) 10%);
-  color: var(--editor-accent-dark);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.pathInput button:hover {
-  background: color-mix(in srgb, var(--color-surface) 82%, var(--editor-accent) 18%);
+  align-items: stretch;
+  gap: var(--space-2);
 }
 
 .pathSuccess {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--color-success-text);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .pathSuccess svg {
@@ -145,138 +80,30 @@
   height: 18px;
 }
 
-.allRoles,
-.roleOption {
-  width: 100%;
-  box-sizing: border-box;
-  align-items: center !important;
-  border: 1px solid var(--editor-line);
-  background: var(--color-surface-muted);
-  transition: border-color .15s ease, background .15s ease;
-}
-
-.allRoles {
-  min-height: 62px;
-  padding: 12px 12px;
-  border-radius: var(--radius-control);
-}
-
-.allRoles:has(input:checked),
-.roleOption:has(input:checked) {
-  border-color: color-mix(in srgb, var(--editor-accent) 52%, var(--editor-line));
-  background: color-mix(in srgb, var(--color-surface) 91%, var(--editor-accent) 9%);
-}
-
-.checkboxCopy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.checkboxCopy strong {
-  overflow: hidden;
-  color: var(--editor-text);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.checkboxCopy > span {
-  overflow: hidden;
-  color: var(--editor-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rolesCaption {
-  margin: 16px 0 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--editor-muted);
-  font-family: var(--font-uppercase);
-  font-size: 12px;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-}
-
-.rolesCaption span:last-child {
-  color: var(--editor-accent-dark);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.roleGrid {
-  max-height: 218px;
-  padding-right: 4px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  overflow: auto;
-}
-
-.roleOption {
-  min-width: 0;
-  min-height: 56px;
-  padding: 8px 12px;
-  border-radius: var(--radius-control);
-}
-
-.roleOption:hover {
-  border-color: color-mix(in srgb, var(--editor-accent) 45%, var(--editor-line));
-}
-
-.sideCard {
-  padding: 16px;
-}
-
-.sideHeader {
-  margin-bottom: 12px;
-}
-
-.sideHeader h4,
-.activationRow h4 {
-  font-size: 15px;
-}
-
-.sideHeader p,
-.activationRow p {
-  font-size: 12px;
-}
-
 .coverPicker {
-  width: 142px;
-  height: 142px;
-  margin: 0 auto;
+  width: 116px;
+  height: 116px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-1);
   overflow: hidden;
-  border: 1px dashed color-mix(in srgb, var(--editor-line) 75%, var(--editor-muted));
+  border: 1px dashed color-mix(in srgb, var(--editor-line) 70%, var(--editor-muted));
   border-radius: var(--radius-card);
   background: var(--color-surface-muted);
-  color: var(--editor-accent-dark);
+  color: var(--editor-muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
   cursor: pointer;
-  transition: border-color .15s ease, background .15s ease;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
 }
 
 .coverPicker:hover {
   border-color: var(--editor-accent);
-  background: color-mix(in srgb, var(--color-surface) 90%, var(--editor-accent) 10%);
+  color: var(--editor-accent-dark);
 }
 
 .coverPicker > img {
@@ -286,8 +113,8 @@
 }
 
 .coverPicker > svg {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
 }
 
 .coverPicker input {
@@ -297,12 +124,13 @@
   opacity: 0;
 }
 
+/* Плашка внутри обложки: радиус = радиус карточки минус отступ, чтобы углы шли параллельно. */
 .coverAction {
   position: absolute;
-  right: 7px;
-  bottom: 7px;
-  left: 7px;
-  padding: 8px;
+  right: var(--space-1);
+  bottom: var(--space-1);
+  left: var(--space-1);
+  padding: var(--space-1);
   border-radius: var(--radius-control);
   background: var(--color-overlay-on-media-strong);
   color: var(--color-on-media);
@@ -319,124 +147,35 @@
   transform: translateY(0);
 }
 
-.coverHint {
-  margin: 8px 0 0;
-  color: var(--editor-muted);
-  font-size: var(--font-size-caption);
-  line-height: 1.35;
-  text-align: center;
-}
-
-.activationRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.activationToggle {
-  min-width: 0 !important;
-  min-height: 0 !important;
-  padding: 4px !important;
-}
-
-.reindexCard {
-  width: 100%;
-  min-height: 62px;
-  padding: 12px 12px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 1px solid var(--editor-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  color: var(--editor-text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color .15s ease, background .15s ease;
-}
-
-.reindexCard:hover {
-  border-color: color-mix(in srgb, var(--editor-accent) 42%, var(--editor-line));
-  background: color-mix(in srgb, var(--color-surface) 94%, var(--editor-accent) 6%);
-}
-
-.reindexCard > svg {
-  width: 22px;
-  flex: none;
-  color: var(--editor-accent-dark);
-}
-
-.reindexCard > span {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.reindexCard strong {
-  font-size: 13px;
-}
-
-.reindexCard small {
-  color: var(--editor-muted);
-  font-size: var(--font-size-caption);
-  line-height: 1.25;
-}
-
-.footer {
-  position: sticky;
-  bottom: 0;
-  padding: 12px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-top: 1px solid var(--editor-line);
-  background: var(--color-surface);
-}
-
-.saveActions {
-  display: flex;
-  gap: 8px;
-}
-
-.pathInput button:disabled,
-.reindexCard:disabled {
-  opacity: .55;
-  cursor: wait;
-}
-
-.pathInput button:focus-visible,
-.reindexCard:focus-visible,
 .coverPicker:focus-within {
   outline: 3px solid color-mix(in srgb, var(--editor-accent) 22%, transparent);
   outline-offset: 2px;
 }
 
+.activeToggle {
+  align-self: flex-start;
+}
+
+.footer {
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-3) var(--space-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: 1px solid var(--editor-line);
+  background: var(--color-surface);
+}
+
+.footerGroup {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .confirmPanel {
   max-width: 460px !important;
   border-radius: var(--radius-card) !important;
-}
-
-@media (max-width: 820px) {
-  .editorLayout {
-    grid-template-columns: 1fr;
-  }
-
-  .sideColumn {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .sideColumn .sideCard:first-child {
-    grid-row: span 2;
-  }
-
-  .coverPicker {
-    width: 126px;
-    height: 126px;
-  }
 }
 
 @media (max-width: 620px) {
@@ -446,32 +185,19 @@
     border-radius: var(--radius-control) !important;
   }
 
-  .editorLayout {
-    padding: 12px;
-    gap: 12px;
+  .content {
+    padding: var(--space-4);
+    gap: var(--space-5);
   }
 
-  .formSection,
-  .sideCard {
-    padding: 12px;
+  .identity {
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: var(--space-3);
   }
 
-  .pathInput,
-  .roleGrid,
-  .sideColumn {
-    grid-template-columns: 1fr;
-  }
-
-  .pathInput button {
-    min-height: 42px;
-  }
-
-  .sideColumn .sideCard:first-child {
-    grid-row: auto;
-  }
-
-  .roleGrid {
-    max-height: 235px;
+  .coverPicker {
+    width: 88px;
+    height: 88px;
   }
 
   .coverAction {
@@ -479,26 +205,18 @@
     transform: none;
   }
 
-  .footer {
-    padding: 12px;
+  .pathInput {
+    grid-template-columns: 1fr;
   }
 
+  .footer {
+    padding: var(--space-3) var(--space-4);
+    flex-wrap: wrap;
+  }
 }
 
 :global([data-theme="dark"]) .editorPanel {
-  --editor-text: var(--color-text);
-  --editor-muted: var(--color-text-muted);
   --editor-line: var(--color-border-strong);
   background: var(--color-surface) !important;
   color: var(--editor-text);
-}
-
-:global([data-theme="dark"]) .error {
-  border-color: var(--color-danger-border);
-  background: var(--color-danger-surface);
-  color: var(--color-danger-on-surface);
-}
-
-:global([data-theme="dark"]) .deleteButton:hover {
-  background: var(--color-danger-surface);
 }

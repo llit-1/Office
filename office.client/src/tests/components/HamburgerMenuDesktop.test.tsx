@@ -79,7 +79,7 @@ describe("HamburgerMenuDesktop", () => {
     renderMenu(["Calculator"], false);
 
     const items = screen.getAllByRole("listitem");
-    expect(items[1]).toHaveAttribute("title", menuParts[1].name);
+    expect(items[1]).toHaveAttribute("title", getAvailableMenuParts(menuParts, ["Calculator"])[1].name);
   });
 
   it("shows only Cash for MenuAuditor", () => {

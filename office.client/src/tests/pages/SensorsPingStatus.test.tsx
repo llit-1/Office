@@ -29,6 +29,7 @@ it("shows ping separately from the configured sensor activity", () => {
       searchText=""
       statusFilter="all"
       canManageDevices={false}
+      canViewRules
       {...handlers}
     />,
   );
@@ -53,6 +54,7 @@ it("shows ping separately from the configured sensor activity", () => {
       searchText=""
       statusFilter="all"
       canManageDevices={false}
+      canViewRules
       {...handlers}
     />,
   );

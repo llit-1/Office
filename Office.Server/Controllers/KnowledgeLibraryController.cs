@@ -13,14 +13,14 @@ namespace Office.Server.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "KnowledgeLibrary,KnowledgeLibraryAdmin")]
-public sealed class KnowledgeLibraryController(
+[Authorize(Policy = KnowledgeLibraryRoles.ReaderPolicy)]
+public class KnowledgeLibraryController(
     RKNETDBContext db,
     KnowledgeLibraryIndexQueue indexQueue,
     KnowledgeLibraryFileTickets fileTickets,
     ILogger<KnowledgeLibraryController> logger) : ControllerBase
 {
-    private const string AdminRole = "KnowledgeLibraryAdmin";
+    private const string AdminRole = KnowledgeLibraryRoles.AdminRole;
     private const string CommonDocumentsFolder = "Общие документы";
     private static readonly Guid ReferenceDocumentsSectionId = Guid.Parse("3EFDA7C2-591C-4DC8-AA54-302E95CB1DA8");
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
@@ -517,18 +517,6 @@ public sealed class KnowledgeLibraryController(
     }
 
     [Authorize(Roles = AdminRole)]
-    [HttpGet("admin/roles")]
-    public async Task<ActionResult> GetRoles(CancellationToken cancellationToken)
-    {
-        var roles = await db.OfficeRole
-            .AsNoTracking()
-            .OrderBy(x => x.Name)
-            .Select(x => new { id = x.ID, name = x.Name, role = x.Role })
-            .ToListAsync(cancellationToken);
-        return Ok(roles);
-    }
-
-    [Authorize(Roles = AdminRole)]
     [HttpPost("admin/sections")]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<ActionResult<KnowledgeSectionAdminDto>> CreateSection(
@@ -547,14 +535,13 @@ public sealed class KnowledgeLibraryController(
             Description = form.Description?.Trim() ?? string.Empty,
             RootPath = NormalizeUnc(form.RootPath),
             IsActive = form.IsActive,
-            AvailableToAll = form.AvailableToAll,
             SortOrder = form.SortOrder,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
             IndexStatus = "Pending"
         };
         await ApplyCover(section, form.Cover, cancellationToken);
-        await SetRoles(section, form.RoleIds, cancellationToken);
+        await EnsureSectionRoleAsync(section, cancellationToken);
         db.OfficeKnowledgeSections.Add(section);
         await db.SaveChangesAsync(cancellationToken);
         indexQueue.Request(section.Id);
@@ -575,6 +562,7 @@ public sealed class KnowledgeLibraryController(
 
         var section = await db.OfficeKnowledgeSections
             .Include(x => x.Roles)
+                .ThenInclude(x => x.OfficeRole)
             .FirstOrDefaultAsync(x => x.Id == sectionId, cancellationToken);
         if (section is null)
             return NotFound();
@@ -584,11 +572,10 @@ public sealed class KnowledgeLibraryController(
         section.Description = form.Description?.Trim() ?? string.Empty;
         section.RootPath = NormalizeUnc(form.RootPath);
         section.IsActive = form.IsActive;
-        section.AvailableToAll = form.AvailableToAll;
         section.SortOrder = form.SortOrder;
         section.UpdatedAtUtc = DateTime.UtcNow;
         await ApplyCover(section, form.Cover, cancellationToken);
-        await SetRoles(section, form.RoleIds, cancellationToken);
+        await EnsureSectionRoleAsync(section, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         if (!oldRoot.Equals(section.RootPath, StringComparison.OrdinalIgnoreCase))
@@ -612,6 +599,20 @@ public sealed class KnowledgeLibraryController(
         var section = await db.OfficeKnowledgeSections.FirstOrDefaultAsync(x => x.Id == sectionId, cancellationToken);
         if (section is null)
             return NotFound();
+
+        // Роль раздела живёт и умирает вместе с ним: снимаем её со всех групп и удаляем.
+        var roleCode = KnowledgeLibraryRoles.CodeFor(section.Id);
+        var sectionRole = await db.OfficeRole.FirstOrDefaultAsync(x => x.Role == roleCode, cancellationToken);
+        if (sectionRole is not null)
+        {
+            var groups = await db.OfficeGroup
+                .Include(x => x.OfficeRole)
+                .Where(x => x.OfficeRole.Any(r => r.ID == sectionRole.ID))
+                .ToListAsync(cancellationToken);
+            foreach (var group in groups)
+                group.OfficeRole.Remove(sectionRole);
+            db.OfficeRole.Remove(sectionRole);
+        }
 
         db.OfficeKnowledgeSections.Remove(section);
         await db.SaveChangesAsync(cancellationToken);
@@ -638,7 +639,7 @@ public sealed class KnowledgeLibraryController(
 
         try
         {
-            if (!Directory.Exists(normalized))
+            if (!FolderExists(normalized))
                 return BadRequest(new { message = "Папка не найдена или недоступна для учетной записи сервера." });
 
             return Ok(new { message = "Папка доступна.", normalizedPath = normalized });
@@ -648,6 +649,9 @@ public sealed class KnowledgeLibraryController(
             return BadRequest(new { message = "Нет доступа к папке: " + ex.Message });
         }
     }
+
+    /// <summary>Проверка сетевой папки; в тестах подменяется наследником.</summary>
+    protected virtual bool FolderExists(string path) => Directory.Exists(path);
 
     private async Task<OfficeKnowledgeSection?> GetAccessibleSection(Guid id, CancellationToken cancellationToken)
     {
@@ -661,7 +665,7 @@ public sealed class KnowledgeLibraryController(
 
     private bool CanAccess(OfficeKnowledgeSection section)
     {
-        if (User.IsInRole(AdminRole) || section.AvailableToAll)
+        if (User.IsInRole(AdminRole))
             return true;
 
         var roles = User.FindAll(ClaimTypes.Role).Select(x => x.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -700,8 +704,7 @@ public sealed class KnowledgeLibraryController(
 
     private static KnowledgeSectionAdminDto ToAdminDto(OfficeKnowledgeSection x, bool hasCover) => new(
         x.Id, x.Title, x.Description, x.RootPath, hasCover, x.IsActive,
-        x.AvailableToAll, x.SortOrder, x.LastIndexedAtUtc, x.IndexStatus, x.IndexError,
-        x.Roles.Select(r => r.OfficeRoleId).ToArray());
+        x.SortOrder, x.LastIndexedAtUtc, x.IndexStatus, x.IndexError);
 
     private static KnowledgeEntryDto ToEntryDto(OfficeKnowledgeDocument x) => new(
         x.Id, x.Name, x.RelativePath, x.Extension, x.IsDirectory, x.Size, x.LastWriteTimeUtc);
@@ -843,10 +846,8 @@ public sealed class KnowledgeLibraryController(
             return "Описание должно быть короче 500 символов.";
         if (!KnowledgeLibraryFilePolicy.IsSafeUncRoot(form.RootPath, out var normalized, out var error))
             return error;
-        if (!Directory.Exists(normalized))
+        if (!FolderExists(normalized))
             return "Папка не найдена или недоступна для учетной записи сервера.";
-        if (!form.AvailableToAll && (form.RoleIds is null || form.RoleIds.Length == 0))
-            return "Выберите хотя бы одну роль или включите доступ для всех пользователей библиотеки.";
         if (form.Cover is { Length: > 5 * 1024 * 1024 })
             return "Размер обложки не должен превышать 5 МБ.";
         if (form.Cover is not null && !KnowledgeLibraryFilePolicy.IsAllowedCover(form.Cover.FileName))
@@ -860,17 +861,33 @@ public sealed class KnowledgeLibraryController(
         return normalized;
     }
 
-    private async Task SetRoles(OfficeKnowledgeSection section, int[]? roleIds, CancellationToken cancellationToken)
+    /// <summary>
+    /// Находит или создаёт роль раздела, привязывает её к разделу и держит имя в соответствии с названием.
+    /// Посторонние роли с раздела снимаются: доступ к разделу даёт только его собственная роль.
+    /// </summary>
+    private async Task EnsureSectionRoleAsync(OfficeKnowledgeSection section, CancellationToken cancellationToken)
     {
-        var ids = (roleIds ?? []).Distinct().ToArray();
-        var validIds = await db.OfficeRole.Where(x => ids.Contains(x.ID)).Select(x => x.ID).ToListAsync(cancellationToken);
-        var validSet = validIds.ToHashSet();
-        var removed = section.Roles.Where(x => !validSet.Contains(x.OfficeRoleId)).ToList();
-        db.OfficeKnowledgeSectionRoles.RemoveRange(removed);
+        var code = KnowledgeLibraryRoles.CodeFor(section.Id);
+        var role = await db.OfficeRole.FirstOrDefaultAsync(x => x.Role == code, cancellationToken);
+        var isNew = role is null;
+        if (role is null)
+        {
+            role = new OfficeRole { Role = code };
+            db.OfficeRole.Add(role);
+        }
+        role.Name = KnowledgeLibraryRoles.NameFor(section.Title);
+        role.Description = KnowledgeLibraryRoles.DescriptionFor(section.Title);
+        role.Section = KnowledgeLibraryRoles.PortalSection;
+        role.ExclusiveKey = null;
 
-        var existingIds = section.Roles.Select(x => x.OfficeRoleId).ToHashSet();
-        foreach (var roleId in validIds.Where(x => !existingIds.Contains(x)))
-            section.Roles.Add(new OfficeKnowledgeSectionRole { SectionId = section.Id, OfficeRoleId = roleId });
+        var own = isNew ? null : section.Roles.FirstOrDefault(x => x.OfficeRoleId == role.ID);
+        foreach (var link in section.Roles.Where(x => x != own).ToList())
+        {
+            section.Roles.Remove(link);
+            db.OfficeKnowledgeSectionRoles.Remove(link);
+        }
+        if (own is null)
+            section.Roles.Add(new OfficeKnowledgeSectionRole { SectionId = section.Id, OfficeRole = role });
     }
 
     private async Task ApplyCover(OfficeKnowledgeSection section, IFormFile? cover, CancellationToken cancellationToken)
@@ -915,17 +932,15 @@ public sealed class KnowledgeSectionForm
     public string? Description { get; set; }
     public string RootPath { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
-    public bool AvailableToAll { get; set; }
     public int SortOrder { get; set; }
-    public int[]? RoleIds { get; set; }
     public IFormFile? Cover { get; set; }
 }
 
 public sealed record KnowledgePathRequest(string RootPath);
 public sealed record KnowledgeSectionDto(Guid Id, string Title, string Description, bool HasCover, DateTime? LastIndexedAtUtc, string IndexStatus);
 public sealed record KnowledgeSectionAdminDto(
-    Guid Id, string Title, string Description, string RootPath, bool HasCover, bool IsActive, bool AvailableToAll,
-    int SortOrder, DateTime? LastIndexedAtUtc, string IndexStatus, string? IndexError, int[] RoleIds);
+    Guid Id, string Title, string Description, string RootPath, bool HasCover, bool IsActive,
+    int SortOrder, DateTime? LastIndexedAtUtc, string IndexStatus, string? IndexError);
 public sealed record KnowledgeEntryDto(Guid Id, string Name, string RelativePath, string Extension, bool IsDirectory, long Size, DateTime LastWriteTimeUtc, bool HasIcon = false, int? MatchCount = null);
 public sealed record KnowledgeSearchResultDto(IReadOnlyList<KnowledgeEntryDto> NameMatches, IReadOnlyList<KnowledgeEntryDto> ContentMatches);
 public sealed record KnowledgePersonalEntryDto(

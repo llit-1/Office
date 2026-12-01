@@ -18,9 +18,10 @@ public sealed class StockRoleInitializer(RKNETDBContext db)
         db.OfficeRole.Add(new OfficeRole
         {
             Role = StockRoles.Admin,
-            Name = "Склад - Администратор",
-            Description = "Структура склада и списание объектов",
+            Name = "Склад - Полный доступ",
+            Description = "Передача, поиск и карточки объектов, структура склада и списание",
             Section = "Склад",
+            ExclusiveKey = "stock",
         });
         await db.SaveChangesAsync(cancellationToken);
     }

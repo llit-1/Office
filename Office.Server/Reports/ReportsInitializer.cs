@@ -47,6 +47,7 @@ END;
                 Role = definition.Code,
                 Name = definition.Name,
                 Description = definition.Description,
+                Section = "Отчёты",
             });
         }
 

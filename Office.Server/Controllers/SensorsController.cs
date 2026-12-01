@@ -14,11 +14,9 @@ namespace Office.Server.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "Sensors,SensorsView,SensorsEdit")]
+    [Authorize(Roles = SensorRoles.Any)]
     public class SensorsController : ControllerBase
     {
-        private const string FullAccessRole = "Sensors";
-        private const string EditRole = "SensorsEdit";
         private static readonly HashSet<string> AllowedScheduleTypes = new(StringComparer.OrdinalIgnoreCase)
         {
             "daily",
@@ -79,7 +77,7 @@ namespace Office.Server.Controllers
         [HttpGet("rooms")]
         public async Task<IActionResult> GetRooms()
         {
-            var allowedRoomIds = await GetAllowedRoomIdsAsync();
+            var allowedRoomIds = await GetViewableRoomIdsAsync();
 
             var settingsByRoom = await _powerBiContext.SensorAlertSettings
                 .AsNoTracking()
@@ -108,7 +106,7 @@ namespace Office.Server.Controllers
         [HttpGet("rooms/ping/stream")]
         public async Task StreamRoomPings()
         {
-            var allowedRoomIds = await GetAllowedRoomIdsAsync();
+            var allowedRoomIds = await GetViewableRoomIdsAsync();
             var rooms = await _powerBiContext.SensorRooms
                 .AsNoTracking()
                 .Where(x => allowedRoomIds == null || allowedRoomIds.Contains(x.Id))
@@ -174,7 +172,7 @@ namespace Office.Server.Controllers
         [HttpGet("{roomId:int}/history")]
         public async Task<IActionResult> GetRoomHistory(int roomId, [FromQuery] int hours = 24)
         {
-            var allowedRoomIds = await GetAllowedRoomIdsAsync();
+            var allowedRoomIds = await GetViewableRoomIdsAsync();
             if (allowedRoomIds != null && !allowedRoomIds.Contains(roomId))
             {
                 return Forbid();
@@ -210,6 +208,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpGet("rules")]
+        [Authorize(Roles = SensorRoles.RuleReaders)]
         public async Task<IActionResult> GetRules()
         {
             var allowedRoomIds = await GetAllowedRoomIdsAsync();
@@ -291,7 +290,7 @@ namespace Office.Server.Controllers
         [HttpGet("{roomId:int}/settings")]
         public async Task<IActionResult> GetRoomSettings(int roomId)
         {
-            var allowedRoomIds = await GetAllowedRoomIdsAsync();
+            var allowedRoomIds = await GetViewableRoomIdsAsync();
             if (allowedRoomIds != null && !allowedRoomIds.Contains(roomId))
             {
                 return Forbid();
@@ -321,6 +320,18 @@ namespace Office.Server.Controllers
                         recoveryDelayMinutes = 5,
                         isEnabled = true,
                         schemaMissing = false
+                    });
+                }
+
+                // Графику нужны только границы нормы, остальное правило без доступа к настройкам не отдаём.
+                if (!CanViewRules)
+                {
+                    return Ok(new
+                    {
+                        roomId,
+                        minTemperature = settings.MinTemperature,
+                        maxTemperature = settings.MaxTemperature,
+                        isEnabled = settings.IsEnabled
                     });
                 }
 
@@ -464,7 +475,7 @@ namespace Office.Server.Controllers
         [HttpGet("{roomId:int}/maintenance-windows")]
         public async Task<IActionResult> GetMaintenanceWindows(int roomId, [FromQuery] bool includeDeleted = false)
         {
-            var allowedRoomIds = await GetAllowedRoomIdsAsync();
+            var allowedRoomIds = await GetViewableRoomIdsAsync();
             if (allowedRoomIds != null && !allowedRoomIds.Contains(roomId))
             {
                 return Forbid();
@@ -659,7 +670,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpGet("chats")]
-        [Authorize(Roles = "Sensors")]
+        [Authorize(Roles = SensorRoles.Full)]
         public async Task<IActionResult> GetChats()
         {
             try
@@ -723,7 +734,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpGet("chats/{chatId:int}")]
-        [Authorize(Roles = "Sensors")]
+        [Authorize(Roles = SensorRoles.Full)]
         public async Task<IActionResult> GetChatById(int chatId)
         {
             try
@@ -764,7 +775,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpPost("chats")]
-        [Authorize(Roles = "Sensors")]
+        [Authorize(Roles = SensorRoles.Full)]
         public async Task<IActionResult> CreateChat([FromBody] SaveSensorChatRequest request)
         {
             var validationError = await ValidateSensorChatRequest(request);
@@ -822,7 +833,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpPut("chats/{chatId:int}")]
-        [Authorize(Roles = "Sensors")]
+        [Authorize(Roles = SensorRoles.Full)]
         public async Task<IActionResult> UpdateChat(int chatId, [FromBody] SaveSensorChatRequest request)
         {
             var validationError = await ValidateSensorChatRequest(request);
@@ -905,7 +916,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpDelete("chats/{chatId:int}")]
-        [Authorize(Roles = "Sensors")]
+        [Authorize(Roles = SensorRoles.Full)]
         public async Task<IActionResult> DeleteChat(int chatId)
         {
             SensorChat? chat;
@@ -937,7 +948,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Sensors")]
+        [Authorize(Roles = SensorRoles.Full)]
         public async Task<IActionResult> CreateRoom([FromBody] SaveSensorRoomRequest request)
         {
             var validationError = ValidateSensorRoomRequest(request);
@@ -961,7 +972,7 @@ namespace Office.Server.Controllers
         }
 
         [HttpPut("{roomId:int}")]
-        [Authorize(Roles = "Sensors")]
+        [Authorize(Roles = SensorRoles.Full)]
         public async Task<IActionResult> UpdateRoom(int roomId, [FromBody] SaveSensorRoomRequest request)
         {
             var room = await _powerBiContext.SensorRooms.FirstOrDefaultAsync(x => x.Id == roomId);
@@ -1325,9 +1336,18 @@ namespace Office.Server.Controllers
 
         private static bool IsMissingObjectError(SqlException ex) => ex.Number == 208;
 
-        private bool HasFullAccess => User.IsInRole(FullAccessRole);
+        private bool HasFullAccess => User.IsInRole(SensorRoles.Full);
 
-        private bool CanEditRules => User.IsInRole(FullAccessRole) || User.IsInRole(EditRole);
+        private bool CanEditRules => User.IsInRole(SensorRoles.Full) || User.IsInRole(SensorRoles.Edit);
+
+        private bool CanViewRules => CanEditRules || User.IsInRole(SensorRoles.View);
+
+        /// <summary>
+        /// Датчики для списка и графиков. Роль просмотра всех графиков видит все датчики, но на правила
+        /// и их правку это не распространяется: там действует <see cref="GetAllowedRoomIdsAsync"/>.
+        /// </summary>
+        private async Task<HashSet<int>?> GetViewableRoomIdsAsync() =>
+            User.IsInRole(SensorRoles.ViewAll) ? null : await GetAllowedRoomIdsAsync();
 
         /// <summary>
         /// Null means unrestricted (full access). An empty set means the user

@@ -18,7 +18,7 @@ namespace Office.Server.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "FactoryPerson")]
+    [Authorize(Roles = FactoryRoles.Any)]
     public class FactoryStructureController : ControllerBase
     {
         private readonly RKNETDBContext _context;

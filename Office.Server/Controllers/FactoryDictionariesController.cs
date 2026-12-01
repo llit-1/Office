@@ -20,7 +20,7 @@ namespace Office.Server.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "FactoryPerson")]
+    [Authorize(Roles = FactoryRoles.Full)]
     public class FactoryDictionariesController : ControllerBase
     {
         private const string Entities = "entities";

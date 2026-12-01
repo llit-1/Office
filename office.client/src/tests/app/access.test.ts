@@ -19,6 +19,14 @@ describe("access helpers", () => {
     expect(hasRequiredRole(["OrdersTTAdmin"], ["OrdersTT", "OrdersTTAdmin"])).toBe(true);
   });
 
+  it("treats a trailing asterisk as any role with that prefix", () => {
+    const library = ["KnowledgeLibrary_*", "KnowledgeLibraryAdmin"];
+
+    expect(hasRequiredRole(["KnowledgeLibrary_15168CAD"], library)).toBe(true);
+    expect(hasRequiredRole(["KnowledgeLibraryAdmin"], library)).toBe(true);
+    expect(hasRequiredRole(["KnowledgeLibrary"], library)).toBe(false);
+  });
+
   it("filters menu parts by required role", () => {
     const parts = [
       { name: "Main", path: "/Main" },

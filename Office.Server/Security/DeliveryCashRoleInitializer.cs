@@ -4,37 +4,32 @@ using Office.Server.DbContexts.RKNETDB.Models;
 
 namespace Office.Server.Security;
 
+/// <summary>Создаёт роли доставки и касс, которых ещё нет. Существующие роли не меняются: их названия правят в портале.</summary>
 public sealed class DeliveryCashRoleInitializer(RKNETDBContext db)
 {
+    private static readonly (string Code, string Name, string Description, string Section, string? ExclusiveKey)[] Definitions =
+    [
+        ("MenuMarketing", "Доставка - Меню", "Вкладка «Меню доставки»: категории, позиции и декларации", "Доставка", "delivery"),
+        ("DeliveryRequests", "Доставка - Запросы", "Вкладка «Запросы»: запросы доставки к Яндексу, блокировка точек, история заказов", "Доставка", "delivery"),
+        ("MenuAdmin", "Доставка - Меню и запросы", "Обе вкладки раздела: «Меню доставки» и «Запросы»", "Доставка", "delivery"),
+        ("MenuAuditor", "Касса - Стопы и сообщения", "Вкладки «Стопы (Аудит)» и «Сообщения на кассы»: стопы и блокировки по всем точкам касс", "Касса", null),
+        ("CashUpdate", "Касса - Обновление касс", "Вкладка «Обновление»: версии кассового клиента, установка, откат и удаление с касс", "Касса", null),
+        ("Menu", "Касса - Быстрые стопы", "Вкладка «Стопы (Яндекс)»: быстрые стопы позиций до конца дня на доступных точках", "Касса", null),
+    ];
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        // Preserve IDs and technical codes: group assignments, JWT claims and section grants stay valid.
-        var definitions = new[]
+        var existing = await db.OfficeRole.Select(x => x.Role).ToListAsync(cancellationToken);
+        foreach (var definition in Definitions.Where(x => !existing.Any(code => code.Trim() == x.Code)))
         {
-            (Code: "MenuMarketing", Name: "Доставка - Маркетинг", Description: "Управление категориями и позициями меню доставки", Section: "Доставка"),
-            (Code: "DeliveryRequests", Name: "Доставка - Запросы", Description: "Доступ к запросам доставки к Яндексу", Section: "Доставка"),
-            (Code: "MenuAdmin", Name: "Доставка - Админ", Description: "Управление меню доставки и доступ к запросам", Section: "Доставка"),
-            (Code: "MenuAuditor", Name: "Кассы - Аудитор", Description: "Стопы, глобальные блокировки и сообщения на кассы", Section: "Касса"),
-            (Code: "CashUpdate", Name: "Кассы - Обновление", Description: "Версии кассового клиента: загрузка, установка, откат и удаление клиента с касс", Section: "Касса"),
-            (Code: "Menu", Name: "Кассы - Сотрудник", Description: "Быстрые стопы позиций до конца дня для доступной торговой точки", Section: "Касса")
-        };
-        var roles = await db.OfficeRole.ToListAsync(cancellationToken);
-        foreach (var definition in definitions)
-        {
-            var matches = roles.Where(x => x.Role == definition.Code).ToList();
-            if (matches.Count == 0)
+            db.OfficeRole.Add(new OfficeRole
             {
-                var role = new OfficeRole { Role = definition.Code };
-                db.OfficeRole.Add(role);
-                matches.Add(role);
-            }
-            foreach (var role in matches)
-            {
-                role.Name = definition.Name;
-                role.Description = definition.Description;
-                // раздел задаётся один раз: переименование раздела в интерфейсе не затирается
-                role.Section ??= definition.Section;
-            }
+                Role = definition.Code,
+                Name = definition.Name,
+                Description = definition.Description,
+                Section = definition.Section,
+                ExclusiveKey = definition.ExclusiveKey,
+            });
         }
         await db.SaveChangesAsync(cancellationToken);
     }

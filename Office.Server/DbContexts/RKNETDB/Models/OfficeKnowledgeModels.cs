@@ -19,7 +19,6 @@ public class OfficeKnowledgeSection
     public string RootPath { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;
-    public bool AvailableToAll { get; set; }
     public int SortOrder { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
@@ -31,6 +30,7 @@ public class OfficeKnowledgeSection
     [MaxLength(1000)]
     public string? IndexError { get; set; }
 
+    /// <summary>Ровно одна роль — собственная роль раздела (см. KnowledgeLibraryRoles).</summary>
     public ICollection<OfficeKnowledgeSectionRole> Roles { get; set; } = new List<OfficeKnowledgeSectionRole>();
     public ICollection<OfficeKnowledgeDocument> Documents { get; set; } = new List<OfficeKnowledgeDocument>();
     public OfficeKnowledgeSectionCover? Cover { get; set; }

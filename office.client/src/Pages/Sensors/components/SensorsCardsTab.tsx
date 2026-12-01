@@ -40,6 +40,7 @@ interface SensorsCardsTabProps {
   searchText: string;
   statusFilter: SensorStatusFilter;
   canManageDevices: boolean;
+  canViewRules: boolean;
   onSearchTextChange: (value: string) => void;
   onStatusFilterChange: (value: SensorStatusFilter) => void;
   onCreateSensor: () => void;
@@ -57,6 +58,7 @@ export default function SensorsCardsTab({
   searchText,
   statusFilter,
   canManageDevices,
+  canViewRules,
   onSearchTextChange,
   onStatusFilterChange,
   onCreateSensor,
@@ -144,6 +146,7 @@ export default function SensorsCardsTab({
               const status = getSensorStatus(sensor);
               const pingStatus = pingStatuses[sensor.id] ?? (pingCheckFinished ? "unknown" : "checking");
 
+              const showMissingRule = canViewRules && !sensor.hasAlertSettings;
               const isGraphDisabled = status === "inactive";
 
               return (
@@ -166,7 +169,7 @@ export default function SensorsCardsTab({
                   }}
                 >
                   <span className={`${dashboard.statusDot} ${statusMeta[status].dot}`} aria-hidden="true" />
-                  {!sensor.hasAlertSettings && (
+                  {showMissingRule && (
                     <span
                       className={styles.missingDataBadge}
                       title="Правило для датчика не настроено"
@@ -176,7 +179,7 @@ export default function SensorsCardsTab({
                     </span>
                   )}
 
-                  <div className={`${styles.sensorCardHeader} ${!sensor.hasAlertSettings ? styles.sensorCardHeaderWithAlert : ""}`}>
+                  <div className={`${styles.sensorCardHeader} ${showMissingRule ? styles.sensorCardHeaderWithAlert : ""}`}>
                     <h3 className={styles.sensorTitle} title={sensor.name}>
                       {sensor.name}
                     </h3>
@@ -192,18 +195,20 @@ export default function SensorsCardsTab({
                     </span>
 
                     <div className={dashboard.cardActions}>
-                      <button
-                        type="button"
-                        className={dashboard.cardActionButton}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onOpenRuleSettings(sensor);
-                        }}
-                        title="Открыть настройки правила"
-                        aria-label="Открыть настройки правила"
-                      >
-                        <SettingsRoundedIcon fontSize="small" />
-                      </button>
+                      {canViewRules && (
+                        <button
+                          type="button"
+                          className={dashboard.cardActionButton}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onOpenRuleSettings(sensor);
+                          }}
+                          title="Открыть настройки правила"
+                          aria-label="Открыть настройки правила"
+                        >
+                          <SettingsRoundedIcon fontSize="small" />
+                        </button>
+                      )}
 
                       <button
                         type="button"

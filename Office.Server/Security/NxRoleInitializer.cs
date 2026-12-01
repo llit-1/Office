@@ -18,9 +18,9 @@ public sealed class NxRoleInitializer(RKNETDBContext db)
         db.OfficeRole.Add(new OfficeRole
         {
             Role = NxUserSyncService.RoleCode,
-            Name = "NX - Видеонаблюдение",
-            Description = "Доступ к камерам своих ТТ в Nx Witness",
-            Section = "Видео на ТТ",
+            Name = "Видеонаблюдение - Камеры своих ТТ (Nx)",
+            Description = "Доступ к камерам своих ТТ в программе Nx Witness. Разделов портала не открывает",
+            Section = "Видеонаблюдение",
         });
         await db.SaveChangesAsync(cancellationToken);
     }

@@ -24,7 +24,6 @@ BEGIN
         [Description] nvarchar(500) NOT NULL CONSTRAINT [DF_OfficeKnowledgeSections_Description] DEFAULT N'',
         [RootPath] nvarchar(1024) NOT NULL,
         [IsActive] bit NOT NULL CONSTRAINT [DF_OfficeKnowledgeSections_IsActive] DEFAULT 1,
-        [AvailableToAll] bit NOT NULL CONSTRAINT [DF_OfficeKnowledgeSections_AvailableToAll] DEFAULT 0,
         [SortOrder] int NOT NULL CONSTRAINT [DF_OfficeKnowledgeSections_SortOrder] DEFAULT 0,
         [CreatedAtUtc] datetime2 NOT NULL,
         [UpdatedAtUtc] datetime2 NOT NULL,
@@ -32,6 +31,14 @@ BEGIN
         [IndexStatus] nvarchar(24) NOT NULL CONSTRAINT [DF_OfficeKnowledgeSections_IndexStatus] DEFAULT N'Pending',
         [IndexError] nvarchar(1000) NULL
     );
+END;
+
+-- Доступ «всем пользователям библиотеки» отменён: у каждого раздела своя роль.
+IF COL_LENGTH(N'[dbo].[OfficeKnowledgeSections]', N'AvailableToAll') IS NOT NULL
+BEGIN
+    IF OBJECT_ID(N'[dbo].[DF_OfficeKnowledgeSections_AvailableToAll]', N'D') IS NOT NULL
+        ALTER TABLE [dbo].[OfficeKnowledgeSections] DROP CONSTRAINT [DF_OfficeKnowledgeSections_AvailableToAll];
+    ALTER TABLE [dbo].[OfficeKnowledgeSections] DROP COLUMN [AvailableToAll];
 END;
 
 IF OBJECT_ID(N'[dbo].[OfficeKnowledgeSectionCovers]', N'U') IS NULL
@@ -120,11 +127,8 @@ BEGIN
     );
 END;
 
-IF NOT EXISTS (SELECT 1 FROM [dbo].[OfficeRole] WHERE [Role] = N'KnowledgeLibrary')
-    INSERT INTO [dbo].[OfficeRole] ([Name], [Description], [Role]) VALUES (N'Библиотека знаний', N'Просмотр доступных разделов библиотеки знаний', N'KnowledgeLibrary');
-
 IF NOT EXISTS (SELECT 1 FROM [dbo].[OfficeRole] WHERE [Role] = N'KnowledgeLibraryAdmin')
-    INSERT INTO [dbo].[OfficeRole] ([Name], [Description], [Role]) VALUES (N'Администратор библиотеки знаний', N'Управление разделами и доступом библиотеки знаний', N'KnowledgeLibraryAdmin');
+    INSERT INTO [dbo].[OfficeRole] ([Name], [Description], [Role], [Section]) VALUES (N'Библиотека знаний - Управление и все разделы', N'Все разделы библиотеки знаний, их создание, настройка и удаление', N'KnowledgeLibraryAdmin', N'Библиотека знаний');
 """;
 
         await db.Database.ExecuteSqlRawAsync(sql, cancellationToken);

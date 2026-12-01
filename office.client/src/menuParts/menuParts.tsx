@@ -27,6 +27,13 @@ export interface MenuPart {
 export const menuParts: MenuPart[] = [
   { name: "Главная страница", Icon: HomeIcon, path: "/Main", img: "" },
   {
+    name: "Отчёты",
+    Icon: AssessmentOutlinedIcon,
+    path: "/Reports",
+    img: "/img/reports.svg",
+    requiredRole: reportRoles,
+  },
+  {
     name: "Калькулятор",
     Icon: CalculateRoundedIcon,
     path: "/Calculator",
@@ -66,7 +73,7 @@ export const menuParts: MenuPart[] = [
     Icon: FactoryOutlinedIcon,
     path: "/FactoryPerson",
     img: "/img/factory.svg",
-    requiredRole: "FactoryPerson",
+    requiredRole: ["FactoryPerson", "FactoryPersonStaff"],
   },
   {
     name: "Склад",
@@ -101,7 +108,7 @@ export const menuParts: MenuPart[] = [
     Icon: DeviceThermostatOutlinedIcon,
     path: "/Sensors",
     img: "/img/thermometer.svg",
-    requiredRole: ["Sensors", "SensorsView", "SensorsEdit"],
+    requiredRole: ["Sensors", "SensorsView", "SensorsEdit", "SensorsViewAll"],
   },
   {
     name: "Зарплата",
@@ -115,13 +122,6 @@ export const menuParts: MenuPart[] = [
     Icon: MenuBookOutlinedIcon,
     path: "/KnowledgeLibrary",
     img: "/img/book.svg",
-    requiredRole: ["KnowledgeLibrary", "KnowledgeLibraryAdmin"],
-  },
-  {
-    name: "Отчёты",
-    Icon: AssessmentOutlinedIcon,
-    path: "/Reports",
-    img: "/img/reports.svg",
-    requiredRole: reportRoles,
+    requiredRole: ["KnowledgeLibrary_*", "KnowledgeLibraryAdmin"],
   },
 ];

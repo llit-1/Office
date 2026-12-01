@@ -141,6 +141,8 @@ builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .Build();
+    options.AddPolicy(KnowledgeLibraryRoles.ReaderPolicy, policy =>
+        policy.RequireAssertion(context => KnowledgeLibraryRoles.IsReader(context.User)));
 });
 builder.Services.AddScoped<AuthTokenService>();
 builder.Services.AddSingleton<ClientInfoParser>();
@@ -152,6 +154,8 @@ builder.Services.AddScoped<StockRoleInitializer>();
 builder.Services.AddScoped<Office.Server.Calculator.CalculatorRoleInitializer>();
 builder.Services.AddScoped<Office.Server.Calculator.CalculatorSessionSchemaInitializer>();
 builder.Services.AddScoped<NxRoleInitializer>();
+builder.Services.AddScoped<SensorsRoleInitializer>();
+builder.Services.AddScoped<FactoryRoleInitializer>();
 // Сервер Nx отвечает по https с самоподписанным сертификатом — проверку отключаем только для этого клиента.
 builder.Services
     .AddHttpClient(Office.Server.Nx.NxRestClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30))
@@ -242,6 +246,26 @@ try
 catch (Exception ex)
 {
     app.Logger.LogError(ex, "Nx role initialization failed.");
+}
+
+try
+{
+    await using var sensorsRoleScope = app.Services.CreateAsyncScope();
+    await sensorsRoleScope.ServiceProvider.GetRequiredService<SensorsRoleInitializer>().InitializeAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Sensors role initialization failed.");
+}
+
+try
+{
+    await using var factoryRoleScope = app.Services.CreateAsyncScope();
+    await factoryRoleScope.ServiceProvider.GetRequiredService<FactoryRoleInitializer>().InitializeAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Factory role initialization failed.");
 }
 
 try

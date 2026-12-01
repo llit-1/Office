@@ -9,7 +9,7 @@ namespace Office.Server.Controllers;
 
 [ApiController]
 [Route("api/Cash")]
-// Сообщения на кассы - аудитору, версии и задания касс - роли «Кассы - Обновление»
+// Сообщения на кассы - роли «Касса - Стопы и сообщения», версии и задания касс - роли «Касса - Обновление касс»
 [Authorize]
 public sealed partial class CashController(
     IHttpClientFactory httpClientFactory,

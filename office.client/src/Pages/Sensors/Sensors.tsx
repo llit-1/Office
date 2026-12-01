@@ -52,7 +52,8 @@ export default function Sensors() {
   const roles = useSelector((state: RootState) => state.userData.roles);
   const isFullAccess = roles.includes("Sensors");
   const canEditRules = isFullAccess || roles.includes("SensorsEdit");
-  const tabs = isFullAccess ? ["Датчики", "Правила", "Чаты"] : ["Датчики", "Правила"];
+  const canViewRules = canEditRules || roles.includes("SensorsView");
+  const tabs = ["Датчики", ...(canViewRules ? ["Правила"] : []), ...(isFullAccess ? ["Чаты"] : [])];
 
   const [activeTab, setActiveTab] = useState(0);
   const [sensors, setSensors] = useState<SensorRow[]>([]);
@@ -102,6 +103,8 @@ export default function Sensors() {
   };
 
   const loadRuleRows = async () => {
+    if (!canViewRules) return true;
+
     const result = await callApi(get<SensorRuleRow[]>("/Sensors/rules"), { notifications });
     if (!result.ok) {
       return false;
@@ -126,7 +129,7 @@ export default function Sensors() {
     return () => {
       cancelled = true;
     };
-  }, [notifications]);
+  }, [notifications, canViewRules]);
 
   useEffect(() => () => pingAbortController.current?.abort(), []);
 
@@ -509,9 +512,11 @@ export default function Sensors() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.tabsWrap}>
-        <TabNavigation items={tabs} activeIndex={activeTab} onChange={setActiveTab} />
-      </div>
+      {tabs.length > 1 && (
+        <div className={styles.tabsWrap}>
+          <TabNavigation items={tabs} activeIndex={activeTab} onChange={setActiveTab} />
+        </div>
+      )}
 
       {activeTab === 0 && (
         <SensorsCardsTab
@@ -523,6 +528,7 @@ export default function Sensors() {
           searchText={searchText}
           statusFilter={statusFilter}
           canManageDevices={isFullAccess}
+          canViewRules={canViewRules}
           onSearchTextChange={setSearchText}
           onStatusFilterChange={setStatusFilter}
           onCreateSensor={openCreateModal}
@@ -535,7 +541,7 @@ export default function Sensors() {
         />
       )}
 
-      {activeTab === 1 && <SensorRulesTab sensors={sensors} canEdit={canEditRules} />}
+      {activeTab === 1 && canViewRules && <SensorRulesTab sensors={sensors} canEdit={canEditRules} />}
 
       {activeTab === 2 && isFullAccess && <SensorChatsTab sensors={sensors} />}
 

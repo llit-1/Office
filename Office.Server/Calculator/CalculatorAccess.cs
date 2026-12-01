@@ -8,7 +8,7 @@ public static class CalculatorRoles
 {
     /// <summary>Расчёт на своей точке.</summary>
     public const string User = "Calculator";
-    /// <summary>Аудитор: позиции, коэффициенты, спецдни, замены и блокировки.</summary>
+    /// <summary>Настройки: позиции, коэффициенты, спецдни, замены и блокировки.</summary>
     public const string Admin = "CalculatorAdmin";
 }
 
@@ -27,27 +27,21 @@ public static class CalculatorUsers
     }
 }
 
-/// <summary>Создаёт роль аудитора калькулятора или обновляет её название. Существующие назначения не меняются.</summary>
+/// <summary>Создаёт роль настроек калькулятора, если её ещё нет. Существующая роль не меняется.</summary>
 public sealed class CalculatorRoleInitializer(RKNETDBContext db)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var role = await db.OfficeRole.FirstOrDefaultAsync(x => x.Role == CalculatorRoles.Admin, cancellationToken);
-        if (role is not null)
+        if (await db.OfficeRole.AnyAsync(x => x.Role == CalculatorRoles.Admin, cancellationToken))
         {
-            if (role.Name != "Калькулятор - Аудитор")
-            {
-                role.Name = "Калькулятор - Аудитор";
-                await db.SaveChangesAsync(cancellationToken);
-            }
             return;
         }
 
         db.OfficeRole.Add(new OfficeRole
         {
             Role = CalculatorRoles.Admin,
-            Name = "Калькулятор - Аудитор",
-            Description = "Настройки калькулятора: позиции, коэффициенты, спецдни, замены и блокировки",
+            Name = "Калькулятор - Настройки",
+            Description = "Позиции, коэффициенты, спецдни, замены и блокировки. Страниц настроек на портале пока нет, расчёт роль не открывает",
             Section = "Калькулятор",
         });
         await db.SaveChangesAsync(cancellationToken);

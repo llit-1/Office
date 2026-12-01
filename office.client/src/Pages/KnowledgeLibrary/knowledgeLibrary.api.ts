@@ -3,7 +3,6 @@ import type {
   KnowledgeAdminSection,
   KnowledgeBrowse,
   KnowledgePersonalEntry,
-  KnowledgeRole,
   KnowledgeSearchResult,
   KnowledgeSection,
   KnowledgeSectionPayload,
@@ -30,17 +29,13 @@ export const removeKnowledgeFavorite = (sectionId: string, documentId: string) =
 export const getKnowledgeAdminSections = () =>
   get<KnowledgeAdminSection[]>("/KnowledgeLibrary/admin/sections");
 
-export const getKnowledgeRoles = () => get<KnowledgeRole[]>("/KnowledgeLibrary/admin/roles");
-
 function toFormData(payload: KnowledgeSectionPayload) {
   const data = new FormData();
   data.append("Title", payload.title);
   data.append("Description", payload.description);
   data.append("RootPath", payload.rootPath);
   data.append("IsActive", String(payload.isActive));
-  data.append("AvailableToAll", String(payload.availableToAll));
   data.append("SortOrder", String(payload.sortOrder));
-  payload.roleIds.forEach((id) => data.append("RoleIds", String(id)));
   if (payload.cover) data.append("Cover", payload.cover);
   return data;
 }

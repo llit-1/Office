@@ -29,7 +29,6 @@ import {
   getKnowledgeFavorites,
   getKnowledgeMediaTicket,
   getKnowledgeRecent,
-  getKnowledgeRoles,
   getKnowledgeSections,
   knowledgeCoverPath,
   knowledgeFolderIconPath,
@@ -42,7 +41,6 @@ import type {
   KnowledgeAdminSection,
   KnowledgeEntry,
   KnowledgePersonalEntry,
-  KnowledgeRole,
   KnowledgeSection,
 } from "./knowledgeLibrary.types";
 import {
@@ -126,7 +124,6 @@ export default function KnowledgeLibrary() {
 
   const [sections, setSections] = useState<KnowledgeSection[]>([]);
   const [adminSections, setAdminSections] = useState<KnowledgeAdminSection[]>([]);
-  const [availableRoles, setAvailableRoles] = useState<KnowledgeRole[]>([]);
   const [activeSection, setActiveSection] = useState<KnowledgeSection | null>(null);
   const [entries, setEntries] = useState<KnowledgeEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -163,15 +160,13 @@ export default function KnowledgeLibrary() {
     setError(null);
     try {
       if (canManage) {
-        const [sectionData, roleData] = await Promise.all([getKnowledgeAdminSections(), getKnowledgeRoles()]);
+        const sectionData = await getKnowledgeAdminSections();
         setAdminSections(sectionData);
         setSections(sectionData);
-        setAvailableRoles(roleData.filter((role) => role.role !== "KnowledgeLibraryAdmin"));
       } else {
         const data = await getKnowledgeSections();
         setSections(data);
         setAdminSections([]);
-        setAvailableRoles([]);
       }
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Не удалось загрузить разделы библиотеки."));
@@ -686,10 +681,10 @@ export default function KnowledgeLibrary() {
                               className={styles.folderCardIcon}
                               path={knowledgeFolderIconPath(sectionId!, entry.id)}
                               alt=""
-                              fallback={<FileTypeIcon extension="" isDirectory />}
+                              fallback={<FileTypeIcon extension="" isDirectory className={styles.folderTypeIcon} />}
                             />
                           )
-                          : <FileTypeIcon extension="" isDirectory />}
+                          : <FileTypeIcon extension="" isDirectory className={styles.folderTypeIcon} />}
                         <span className={styles.folderCardBody}>
                           <strong>{entry.name}</strong>
                         </span>
@@ -717,7 +712,6 @@ export default function KnowledgeLibrary() {
         <KnowledgeLibrarySectionModal
           isOpen={editorOpen}
           section={editingSection}
-          roles={availableRoles}
           onClose={() => setEditorOpen(false)}
           onChanged={handleSectionChanged}
         />
