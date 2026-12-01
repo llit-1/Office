@@ -72,6 +72,8 @@ const DECLARATION_BADGE: Record<DeclarationStatus, string> = {
   none: "Нет декларации",
 };
 
+interface StopTarget { item: DeliveryItem; location: string; locationName: string; remove: boolean }
+
 /** Меню общее для всех точек — из категории импорт сразу предлагается на все ТТ. */
 const ALL_POINTS: LocationScope = { mode: "all" };
 
@@ -120,7 +122,7 @@ export default function DeliveryMenuPage() {
   const [stopLocations, setStopLocations] = useState<StopLocation[]>([]);
   const [stopPacks, setStopPacks] = useState<StopPack[]>([]);
   const [selectedLocation, setSelectedLocation] = useState("");
-  const [stopTarget, setStopTarget] = useState<{ item: DeliveryItem; location: string; locationName: string; remove: boolean } | null>(null);
+  const [stopTarget, setStopTarget] = useState<StopTarget | null>(null);
   const [stopMutating, setStopMutating] = useState(false);
   const stopMutationRef = useRef(false);
   const stopRequestRef = useRef(0);
@@ -433,14 +435,13 @@ export default function DeliveryMenuPage() {
     }
   };
 
-  const mutateWorkerStop = async () => {
-    if (!stopTarget || stopMutationRef.current) return;
-    const target = stopTarget;
+  const mutateWorkerStop = async (target: StopTarget) => {
+    if (stopMutationRef.current) return;
     const item = target.item;
     stopMutationRef.current = true;
     setStopMutating(true);
     try {
-      // Recheck immediately before mutation without changing the action shown in the dialog.
+      // Recheck immediately before mutation without changing the action the user chose.
       const packs = await loadWorkerStops();
       if (!packs) {
         show("Не удалось проверить состояние стопа. Повторите после обновления данных.", { severity: "error" });
@@ -686,7 +687,12 @@ export default function DeliveryMenuPage() {
                               className={`${styles.itemCardActionButton} ${stopped ? styles.itemCardLockButtonClosed : ""}`}
                               disabled={statusUnknown || stopMutating || hasLevelOne}
                               aria-disabled={hasLevelOne}
-                              onClick={() => setStopTarget({ item, location: selectedLocation, locationName: currentLocationName, remove: hasLevelTwo })}
+                              onClick={() => {
+                                const target = { item, location: selectedLocation, locationName: currentLocationName, remove: hasLevelTwo };
+                                // стоп ставится сразу, подтверждается только снятие
+                                if (target.remove) setStopTarget(target);
+                                else void mutateWorkerStop(target);
+                              }}
                               aria-label={hasLevelOne ? `Глобальный стоп на ${item.yeName}` : stopped ? `Снять стоп с ${item.yeName}` : `Поставить стоп на ${item.yeName}`}
                               title={stopTitle}
                             >
@@ -842,19 +848,15 @@ export default function DeliveryMenuPage() {
       {canUseStops && (
         <ConfirmModal
           isOpen={stopTarget !== null}
-          title={stopTarget?.remove ? "Снять стоп?" : "Поставить стоп?"}
+          title="Снять стоп?"
           message={stopTarget
-            ? stopTarget.remove
-              ? `Позиция «${stopTarget.item.yeName}» снова станет доступна в агрегаторах для «${stopTarget.locationName}».`
-              : `Позиция «${stopTarget.item.yeName}» будет недоступна в агрегаторах до 00:00 по Москве для «${stopTarget.locationName}».`
+            ? `Позиция «${stopTarget.item.yeName}» снова станет доступна в агрегаторах для «${stopTarget.locationName}».`
             : ""}
-          confirmLabel={stopMutating
-            ? "Сохраняем…"
-            : stopTarget?.remove ? "Снять стоп" : "Поставить стоп"}
+          confirmLabel={stopMutating ? "Сохраняем…" : "Снять стоп"}
           cancelLabel="Отмена"
           onCancel={() => { if (!stopMutating) setStopTarget(null); }}
           onConfirm={() => {
-            if (stopTarget) void mutateWorkerStop();
+            if (stopTarget) void mutateWorkerStop(stopTarget);
           }}
         />
       )}

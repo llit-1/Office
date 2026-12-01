@@ -430,28 +430,37 @@ describe("Quick stop search, statuses and location", () => {
     expect(await screen.findByText("Доступно")).toBeInTheDocument();
   });
 
-  it("fixes the confirmation recipient and aborts when the status changed externally", async () => {
+  it("places a stop at once, without a confirmation, after revalidation", async () => {
     renderPage(["MenuAuditor"], "/Cash/items");
     await openCategory();
     fireEvent.click(screen.getByRole("button", { name: "Поставить стоп на Маргарита" }));
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Первая ТТ");
-    expect(screen.getByRole("combobox")).toBeDisabled();
-    getStopPacksMock.mockResolvedValue([pack(1)]);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Поставить стоп" }));
-    await waitFor(() => expect(showMock).toHaveBeenCalledWith(expect.stringContaining("Состояние позиции изменилось"), expect.anything()));
-    expect(createStopPackMock).not.toHaveBeenCalled();
-    expect(removeLevelTwoStopsMock).not.toHaveBeenCalled();
-  });
-
-  it("submits the confirmed item and location after revalidation", async () => {
-    renderPage(["MenuAuditor"], "/Cash/items");
-    await openCategory();
-    fireEvent.click(screen.getByRole("button", { name: "Поставить стоп на Маргарита" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Поставить стоп" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => expect(createStopPackMock).toHaveBeenCalledWith(expect.objectContaining({
       itemId: item.rkcode, permissionLevel: 2, stops: [{ locationGUID: cashLocation.guid, item: item.rkcode }],
     })));
+    expect(createStopPackMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not place a stop when the status changed externally", async () => {
+    renderPage(["MenuAuditor"], "/Cash/items");
+    await openCategory();
+    getStopPacksMock.mockResolvedValue([pack(1)]);
+    fireEvent.click(screen.getByRole("button", { name: "Поставить стоп на Маргарита" }));
+    await waitFor(() => expect(showMock).toHaveBeenCalledWith(expect.stringContaining("Состояние позиции изменилось"), expect.anything()));
+    expect(createStopPackMock).not.toHaveBeenCalled();
+  });
+
+  it("removes a stop only after a confirmation that names the point", async () => {
+    getStopPacksMock.mockResolvedValue([pack(2)]);
+    renderPage(["MenuAuditor"], "/Cash/items");
+    await openCategory();
+    fireEvent.click(screen.getByRole("button", { name: "Снять стоп с Маргарита" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Первая ТТ");
+    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(removeLevelTwoStopsMock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Снять стоп" }));
+    await waitFor(() => expect(removeLevelTwoStopsMock).toHaveBeenCalledWith(item.rkcode, cashLocation.guid));
   });
 });
 
