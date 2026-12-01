@@ -7,6 +7,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Office.Server.DbContexts.RKNETDB;
 using Office.Server.DbContexts.RKNETDB.Models;
+using Office.Server.Orders;
 using Office.Server.Services;
 
 namespace Office.Server.Controllers;
@@ -30,11 +31,13 @@ public class OrderController : ControllerBase
 
     private readonly RKNETDBContext _context;
     private readonly GlobalService _globalService;
+    private readonly LegacyOrderMirror _legacyOrders;
 
-    public OrderController(RKNETDBContext context, GlobalService globalService)
+    public OrderController(RKNETDBContext context, GlobalService globalService, LegacyOrderMirror legacyOrders)
     {
         _context = context;
         _globalService = globalService;
+        _legacyOrders = legacyOrders;
     }
 
     public class OrderItemGroupDto
@@ -233,11 +236,12 @@ public class OrderController : ControllerBase
         var now = DateTime.Now;
 
         // CreationDateTime — момент, когда заказ закрывается для правок и уходит на сборку.
+        // Заказ без позиций отменён и в список не попадает.
         // Берём все ещё открытые заказы и по PreviousOrdersPerLocation последних закрытых на каждую локацию.
         var previousIds = _context.Locations
             .Where(location => locationGuids.Contains(location.Guid))
             .SelectMany(location => _context.OfficeOrders
-                .Where(x => x.LocationGuid == location.Guid && x.RuleId == ruleId && x.CreationDateTime < now)
+                .Where(x => x.LocationGuid == location.Guid && x.RuleId == ruleId && x.CreationDateTime < now && x.Lines.Any())
                 .OrderByDescending(x => x.CreationDateTime)
                 .Take(PreviousOrdersPerLocation)
                 .Select(x => x.Id));
@@ -246,6 +250,7 @@ public class OrderController : ControllerBase
             .Include(x => x.Lines).ThenInclude(x => x.Item)
             .Where(x => x.RuleId == ruleId
                 && locationGuids.Contains(x.LocationGuid)
+                && x.Lines.Any()
                 && (x.CreationDateTime >= now || previousIds.Contains(x.Id)))
             .OrderByDescending(x => x.CreationDateTime)
             .ToListAsync();
@@ -364,6 +369,7 @@ public class OrderController : ControllerBase
 
     // POST: api/Order/orders
     // Создаёт заказ или, если заказ с теми же CreationDateTime, Location и Rule уже есть, заменяет его позиции.
+    // Пустой список позиций отменяет существующий заказ.
     [HttpPost("orders")]
     public async Task<ActionResult<OrderDto>> SaveOrder([FromBody] SaveOrderRequest order)
     {
@@ -393,6 +399,12 @@ public class OrderController : ControllerBase
         if (creationDateTime <= DateTime.Now && !User.IsInRole(AdminRole))
             return Conflict(new { message = "Приём изменений по этому заказу уже закрыт." });
 
+        if (order.Items.Count == 0 && !await _context.OfficeOrders.AnyAsync(x => x.RuleId == order.RuleId
+                && x.LocationGuid == order.LocationGuid
+                && x.CreationDateTime == creationDateTime
+                && x.Lines.Any()))
+            return BadRequest(new { message = "Добавьте в заказ хотя бы одну позицию." });
+
         // из позиций в теле запроса берём только Id и количество: сами позиции читаем из базы
         var itemIds = order.Items.Select(x => x.Id).Distinct().ToList();
         if (itemIds.Count != order.Items.Count)
@@ -419,11 +431,46 @@ public class OrderController : ControllerBase
                 });
         }
 
+        OfficeOrder existing;
+        try
+        {
+            // Точка и цены читаются до транзакции: в ней остаются только запись заказа и его копии.
+            var legacy = await _legacyOrders.PrepareAsync(rule.Id, order.LocationGuid, creationDateTime, HttpContext.RequestAborted);
+            existing = await _context.Database.CreateExecutionStrategy()
+                .ExecuteAsync(() => WriteOrderAsync(order, creationDateTime, userId, legacy));
+        }
+        catch (LegacyOrderException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            // Уникальный индекс UX_OfficeOrder_Rule_Location_CreationDateTime: такой же заказ успел создать параллельный запрос.
+            return Conflict(new { message = "Этот заказ только что сохранён другим запросом. Повторите сохранение." });
+        }
+
+        var saved = await _context.OfficeOrders.AsNoTracking()
+            .Include(x => x.Lines).ThenInclude(x => x.Item)
+            .FirstAsync(x => x.Id == existing.Id);
+        return Ok((await ToOrderDtosAsync(rule, [saved]))[0]);
+    }
+
+    /// <summary>Пишет заказ и, если задан <paramref name="legacy"/>, его копию в старую схему одной транзакцией. Повтор безопасен.</summary>
+    private async Task<OfficeOrder> WriteOrderAsync(SaveOrderRequest order, DateTime creationDateTime, int userId, LegacyOrderMirror.Target? legacy)
+    {
+        _context.ChangeTracker.Clear();
+        await using var transaction = legacy != null && _context.Database.IsRelational()
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
+        if (legacy != null)
+            await _legacyOrders.LockAsync(CancellationToken.None);
+
         var existing = await _context.OfficeOrders
             .Include(x => x.Lines)
             .FirstOrDefaultAsync(x => x.RuleId == order.RuleId
                 && x.LocationGuid == order.LocationGuid
                 && x.CreationDateTime == creationDateTime);
+        var isNew = existing == null;
         if (existing == null)
         {
             existing = new OfficeOrder
@@ -436,6 +483,7 @@ public class OrderController : ControllerBase
         }
 
         existing.OfficeUserId = userId;
+        var previousItemIds = existing.Lines.Select(x => x.ItemId).ToList();
 
         // строки, которых нет в запросе, удаляем; у оставшихся меняем количество; новые добавляем
         var quantities = order.Items.ToDictionary(x => x.Id, x => x.Quantity);
@@ -450,20 +498,21 @@ public class OrderController : ControllerBase
         foreach (var (itemId, quantity) in quantities)
             existing.Lines.Add(new OfficeOrderLine { ItemId = itemId, Quantity = quantity });
 
-        try
+        await _context.SaveChangesAsync();
+
+        if (legacy != null)
         {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            // Уникальный индекс UX_OfficeOrder_Rule_Location_CreationDateTime: такой же заказ успел создать параллельный запрос.
-            return Conflict(new { message = "Этот заказ только что сохранён другим запросом. Повторите сохранение." });
+            var user = await _context.OfficeUser.AsNoTracking()
+                .Where(x => x.Id == userId)
+                .Select(x => new { x.Surname, x.Name, x.Patronymic, x.Login })
+                .FirstOrDefaultAsync();
+            var userName = user == null ? "" : DisplayName(user.Surname, user.Name, user.Patronymic, user.Login);
+            await _legacyOrders.ReplaceAsync(legacy, existing, previousItemIds, userName, isNew, CancellationToken.None);
         }
 
-        var saved = await _context.OfficeOrders.AsNoTracking()
-            .Include(x => x.Lines).ThenInclude(x => x.Item)
-            .FirstAsync(x => x.Id == existing.Id);
-        return Ok((await ToOrderDtosAsync(rule, [saved]))[0]);
+        if (transaction != null)
+            await transaction.CommitAsync();
+        return existing;
     }
 
     /// <summary>Заказы с тем, чего нет в таблице: кто оформил и когда отгрузка. Порядок заказов сохраняется.</summary>

@@ -2,9 +2,13 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Office.Server.Controllers;
+using Office.Server.DbContexts.Reports1C;
 using Office.Server.DbContexts.RKNETDB;
 using Office.Server.DbContexts.RKNETDB.Models;
+using Office.Server.Orders;
 using Office.Server.Services;
 using Xunit;
 
@@ -46,7 +50,7 @@ public class OrderControllerTests
             userId is int id ? [new Claim(ClaimTypes.NameIdentifier, id.ToString())] : [], "Test");
         if (role != null)
             identity.AddClaim(new Claim(ClaimTypes.Role, role));
-        return new OrderController(db, new GlobalService(db))
+        return new OrderController(db, new GlobalService(db), DisabledMirror(db))
         {
             ControllerContext = new ControllerContext
             {
@@ -54,6 +58,10 @@ public class OrderControllerTests
             }
         };
     }
+
+    private static LegacyOrderMirror DisabledMirror(RKNETDBContext db) => new(
+        db, new Reports1CContext(new DbContextOptions<Reports1CContext>()),
+        new ConfigurationBuilder().Build(), NullLogger<LegacyOrderMirror>.Instance);
 
     private static OfficeOrderItem NewItem(int? rkcode) => new()
     {
@@ -193,14 +201,13 @@ public class OrderControllerTests
             RuleId = rule,
             OfficeUserId = 5,
             CreationDateTime = closeAt,
+            Lines = [new OfficeOrderLine { ItemId = 1, Quantity = 6 }],
         };
 
         for (var id = 1; id <= 12; id++)
             db.OfficeOrders.Add(Order(id, seed.Own, RuleId, now.AddDays(id - 13)));
-        var open = Order(13, seed.Own, RuleId, now.AddDays(1));
-        open.Lines.Add(new OfficeOrderLine { ItemId = 1, Quantity = 6 });
         db.OfficeOrders.AddRange(
-            open,
+            Order(13, seed.Own, RuleId, now.AddDays(1)),
             Order(14, seed.Own, RuleId, now.AddDays(2)),
             Order(15, seed.Own, OtherRuleId, now.AddDays(1)),
             Order(16, seed.Foreign, RuleId, now.AddDays(1)));
@@ -285,6 +292,81 @@ public class OrderControllerTests
 
         var dtos = Assert.IsType<List<OrderController.OrdersDTO>>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.All(Assert.Single(dtos).OfficeOrders!, order => Assert.Null(order.ShipmentDateTime));
+    }
+
+    [Fact]
+    public async Task GetOrders_SkipsCancelledOrdersAndTheyDoNotTakeUpHistory()
+    {
+        using var db = CreateDb();
+        SeedOrders(db);
+        db.OfficeOrderLines.RemoveRange(db.OfficeOrderLines.Where(x => x.OrderId == 12 || x.OrderId == 14));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var result = await CreateController(db, userId: 5).GetOrders(RuleId);
+
+        var dto = Assert.Single(Assert.IsType<List<OrderController.OrdersDTO>>(Assert.IsType<OkObjectResult>(result.Result).Value));
+        Assert.Equal(new[] { 13 }.Concat(Enumerable.Range(2, 10).Reverse()), dto.OfficeOrders!.Select(x => x.Id));
+    }
+
+    [Fact]
+    public async Task SaveOrder_EmptyListCancelsExistingOrderWhichCanBePlacedAgain()
+    {
+        using var db = CreateDb();
+        var seed = SeedOrders(db);
+        var closeAt = new DateTime(2030, 1, 10, 12, 0, 0);
+        async Task<ActionResult?> Save(params int[] items)
+        {
+            db.ChangeTracker.Clear();
+            return (await CreateController(db, userId: 5).SaveOrder(OrderBody(seed.Empty, closeAt, items))).Result;
+        }
+        static int IdOf(ActionResult? result) =>
+            Assert.IsType<OrderController.OrderDto>(Assert.IsType<OkObjectResult>(result).Value).Id;
+
+        var id = IdOf(await Save(1));
+        Assert.Equal(id, IdOf(await Save()));
+        Assert.Empty(await SavedLinesAsync(db, id));
+        // отменять больше нечего
+        Assert.IsType<BadRequestObjectResult>(await Save());
+
+        Assert.Equal(id, IdOf(await Save(3)));
+        Assert.Equal([(3, 50d)], await SavedLinesAsync(db, id));
+    }
+
+    [Fact]
+    public async Task SaveOrder_DoesNotCreateEmptyOrder()
+    {
+        using var db = CreateDb();
+        var seed = SeedOrders(db);
+
+        var result = await CreateController(db, userId: 5).SaveOrder(OrderBody(seed.Empty, new DateTime(2030, 1, 10, 12, 0, 0), Array.Empty<int>()));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.False(await db.OfficeOrders.AnyAsync(x => x.LocationGuid == seed.Empty));
+    }
+
+    [Fact]
+    public async Task SaveOrder_CancelsClosedOrderOnlyForAdmin()
+    {
+        using var db = CreateDb();
+        var seed = SeedOrders(db);
+        var closeAt = new DateTime(2020, 1, 10, 12, 0, 0);
+        var order = new OfficeOrder
+        {
+            Id = 100, LocationGuid = seed.Empty, RuleId = RuleId, OfficeUserId = 5, CreationDateTime = closeAt,
+            Lines = [new OfficeOrderLine { ItemId = 1, Quantity = 2 }],
+        };
+        db.OfficeOrders.Add(order);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var denied = await CreateController(db, userId: 5).SaveOrder(OrderBody(seed.Empty, closeAt, Array.Empty<int>()));
+        Assert.IsType<ConflictObjectResult>(denied.Result);
+        Assert.Single(await SavedLinesAsync(db, 100));
+
+        var allowed = await CreateController(db, userId: 5, role: "OrdersTTAdmin").SaveOrder(OrderBody(seed.Empty, closeAt, Array.Empty<int>()));
+        Assert.IsType<OkObjectResult>(allowed.Result);
+        Assert.Empty(await SavedLinesAsync(db, 100));
     }
 
     [Fact]

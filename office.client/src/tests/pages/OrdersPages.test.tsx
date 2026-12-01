@@ -532,3 +532,38 @@ it("настройки администратора — каталог: пози
   expect(calls(/^PUT/)[1].body).not.toHaveProperty("avaliableForFranchise");
   expect(show).toHaveBeenCalledWith("«Багет зерновой» сохранена", expect.objectContaining({ severity: "success" }));
 });
+
+it("отмена заказа: без позиций он спрашивает подтверждение, отменяется и пропадает из списка", async () => {
+  const user = userEvent.setup();
+  const order = server.addOrder({ ruleId: DAILY, locationGuid: STORE_A, creationDateTime: NEAREST, lines: [{ id: 1, quantity: 12 }] });
+  renderOrders(`/Orders/order/${DAILY}?store=${STORE_A}&date=${NEAREST}`, ["Order_man"]);
+
+  await user.click(await screen.findByRole("button", { name: "Убрать «Багет зерновой» из заказа" }));
+  await user.click(screen.getByRole("button", { name: "Отменить заказ" }));
+  expect(screen.getByText(`В заказе № ${order.id} не осталось позиций.`)).toBeInTheDocument();
+  expect(calls(/^POST/)).toHaveLength(0);
+
+  // передумал — заказ на месте
+  await user.click(screen.getByRole("button", { name: "Не отменять" }));
+  expect(calls(/^POST/)).toHaveLength(0);
+
+  await user.click(screen.getByRole("button", { name: "Отменить заказ" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Отменить заказ" }));
+
+  await waitFor(() => expect(show).toHaveBeenCalledWith(`Заказ № ${order.id} отменён`, expect.anything()));
+  expect(order.lines).toEqual([]);
+  await screen.findByRole("region", { name: "Тип заказа" });
+  await waitFor(() => expect(calls(/^GET .*orders$/).length).toBeGreaterThan(1));
+  expect(screen.queryByText(`№ ${order.id}`)).not.toBeInTheDocument();
+});
+
+it("новый заказ пустым не сохраняется", async () => {
+  const user = userEvent.setup();
+  renderOrders(`/Orders/order/${DAILY}?store=${STORE_A}`, ["Order_man"]);
+
+  await screen.findByRole("button", { name: "Добавить «Багет зерновой» в заказ" });
+  await user.click(screen.getByRole("button", { name: "Оформить заказ" }));
+
+  expect(screen.getByText("Добавьте в заказ хотя бы одну позицию.")).toBeInTheDocument();
+  expect(calls(/^POST/)).toHaveLength(0);
+});

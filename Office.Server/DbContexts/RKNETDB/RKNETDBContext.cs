@@ -299,6 +299,7 @@ namespace Office.Server.DbContexts.RKNETDB
         public DbSet<CurrencyType> CurrencyTypes { get; set; } // типы валют R-Keeper
         public DbSet<LastUser> LastUsers { get; set; } // последний пользователь отчёта «Выручка»
         public DbSet<OfficeOrder> OfficeOrders { get; set; } // заказы ТТ
+        public DbSet<FranchOrder> FranchOrders { get; set; } // заказы старого портала
         public DbSet<OfficeOrderLine> OfficeOrderLines { get; set; } // позиции заказов с количеством
         public DbSet<OfficeOrderItem> OfficeOrderItems { get; set; } // номенклатура заказов
         public DbSet<OfficeOrderGroup> OfficeOrderGroups { get; set; } // группы номенклатуры

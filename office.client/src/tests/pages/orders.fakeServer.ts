@@ -138,7 +138,7 @@ export function createFakeServer(now: () => number) {
           location: location.name,
           locationGUID: location.guid,
           officeOrders: orders
-            .filter((order) => order.ruleId === ruleId && order.locationGuid === location.guid)
+            .filter((order) => order.ruleId === ruleId && order.locationGuid === location.guid && order.lines.length > 0)
             .sort((left, right) => fromServer(right.creationDateTime) - fromServer(left.creationDateTime))
             .map((order) => ({
               id: order.id,
@@ -186,6 +186,7 @@ export function createFakeServer(now: () => number) {
       const creation = fromServer(draft.creationDateTime);
       if (creation <= now() && role !== "OrdersTTAdmin") fail(409, "Приём изменений по этому заказу уже закрыт.");
       let order = orders.find((candidate) => candidate.ruleId === draft.ruleId && candidate.locationGuid === draft.locationGuid && fromServer(candidate.creationDateTime) === creation);
+      if (draft.items.length === 0 && !order?.lines.length) fail(400, "Добавьте в заказ хотя бы одну позицию.");
       if (!order) {
         order = { id: nextOrderId++, ruleId: draft.ruleId, locationGuid: draft.locationGuid, creationDateTime: toServer(creation), officeUserId: currentUser.id, userName: currentUser.name, lines: [] };
         orders.push(order);

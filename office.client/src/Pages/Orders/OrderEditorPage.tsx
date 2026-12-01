@@ -147,6 +147,7 @@ function EditorForm({ base, permissions, rule }: { base: OrdersBootstrap; permis
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const contents = view?.contents ?? null;
 
@@ -404,14 +405,22 @@ function EditorForm({ base, permissions, rule }: { base: OrdersBootstrap; permis
 
   const problems: string[] = [];
   if (!storeGuid) problems.push("Выберите торговую точку.");
-  if (lines.length === 0) problems.push("Добавьте в заказ хотя бы одну позицию.");
+  // оформленный заказ без позиций — это отмена заказа, новый пустым не сохранить
+  const cancelling = isExisting && lines.length === 0;
+  if (lines.length === 0 && !isExisting) problems.push("Добавьте в заказ хотя бы одну позицию.");
 
-  const submit = async () => {
+  const submit = () => {
     setAttempted(true);
-    if (problems.length > 0 || !view) {
+    if (problems.length > 0) {
       if (compact) setPane("order");
       return;
     }
+    if (cancelling) setCancelOpen(true);
+    else void save();
+  };
+
+  const save = async () => {
+    if (!view) return;
     setSaving(true);
     setSubmitError("");
     try {
@@ -422,8 +431,8 @@ function EditorForm({ base, permissions, rule }: { base: OrdersBootstrap; permis
         lines: lines.map((line) => ({ itemId: line.id, quantity: line.quantity })),
       });
       setBaseline(quantities);
-      notifications.show(isExisting ? `Заказ № ${id} сохранён` : `Заказ № ${id} оформлен`, { severity: "success", autoHideDuration: 3500 });
-      navigate(`/Orders?type=${rule.id}`, { state: { highlight: id } });
+      notifications.show(`Заказ № ${id} ${cancelling ? "отменён" : isExisting ? "сохранён" : "оформлен"}`, { severity: "success", autoHideDuration: 3500 });
+      navigate(`/Orders?type=${rule.id}`, cancelling ? undefined : { state: { highlight: id } });
     } catch (reason) {
       setSubmitError(getOrdersErrorMessage(reason, "Не удалось сохранить заказ. Проверьте соединение и повторите — введённые данные сохранены."));
     } finally {
@@ -639,8 +648,8 @@ function EditorForm({ base, permissions, rule }: { base: OrdersBootstrap; permis
         </div>
         <div className={styles.submitRow}>
           <Button variant="ghost" size="lg" onClick={leave} disabled={saving}>Отмена</Button>
-          <Button variant="primary" size="lg" className={styles.submit} loading={saving} disabled={loading || locked} onClick={() => void submit()}>
-            {isExisting ? "Сохранить изменения" : "Оформить заказ"}
+          <Button variant="primary" size="lg" className={styles.submit} loading={saving} disabled={loading || locked} onClick={submit}>
+            {cancelling ? "Отменить заказ" : isExisting ? "Сохранить изменения" : "Оформить заказ"}
           </Button>
         </div>
       </div>
@@ -695,6 +704,18 @@ function EditorForm({ base, permissions, rule }: { base: OrdersBootstrap; permis
         cancelLabel="Остаться"
         onCancel={() => setLeaveOpen(false)}
         onConfirm={() => navigate("/Orders")}
+      />
+      <ConfirmModal
+        isOpen={cancelOpen}
+        title="Отменить заказ?"
+        message={`В заказе${existing ? ` № ${existing.id}` : ""} не осталось позиций.`}
+        confirmLabel="Отменить заказ"
+        cancelLabel="Не отменять"
+        onCancel={() => setCancelOpen(false)}
+        onConfirm={() => {
+          setCancelOpen(false);
+          void save();
+        }}
       />
     </div>
   );
