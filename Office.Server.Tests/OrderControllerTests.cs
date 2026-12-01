@@ -430,6 +430,22 @@ public class OrderControllerTests
     }
 
     [Fact]
+    public async Task ViewRole_SeesOrderTypesOfAllItemsAndOrdersOfItsPointsOnly()
+    {
+        using var db = CreateDb();
+        var seed = SeedOrders(db);
+        var controller = CreateController(db, userId: 5, role: "Order_view");
+
+        var rules = Assert.IsType<OrderController.LocationRulesDto>(Assert.IsType<OkObjectResult>((await controller.GetRules()).Result).Value);
+        var orders = Assert.IsType<List<OrderController.OrdersDTO>>(Assert.IsType<OkObjectResult>((await controller.GetOrders(RuleId, seed.Own)).Result).Value);
+
+        // в справочнике теста нет позиций собственного управления, типы всё равно видны
+        Assert.Equal([RuleId, OtherRuleId], rules.AvailableRuleIds);
+        Assert.Equal([seed.Own], orders.Select(x => x.LocationGUID));
+        Assert.IsType<ForbidResult>((await controller.GetOrders(RuleId, seed.Foreign)).Result);
+    }
+
+    [Fact]
     public async Task GetOrders_ForbidsLocationOfAnotherUser()
     {
         using var db = CreateDb();

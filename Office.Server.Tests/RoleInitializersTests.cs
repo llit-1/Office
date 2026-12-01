@@ -29,6 +29,21 @@ public class RoleInitializersTests
     }
 
     [Fact]
+    public async Task OrdersViewRoleIsCreatedOnceAndExcludesOtherOrderRoles()
+    {
+        await using var db = CreateDb();
+        db.OfficeRole.Add(new OfficeRole { Role = "Order_man", Name = "Заказы - Все позиции", Description = "", Section = "Заказы ТТ", ExclusiveKey = "orders" });
+        await db.SaveChangesAsync();
+
+        await new OrdersRoleInitializer(db).InitializeAsync();
+        await new OrdersRoleInitializer(db).InitializeAsync();
+
+        var view = Assert.Single(await db.OfficeRole.Where(x => x.Role == "Order_view").ToListAsync());
+        Assert.Equal(("Заказы ТТ", "orders"), (view.Section, view.ExclusiveKey));
+        Assert.NotNull(RoleConflicts.FindInGroup(await db.OfficeRole.ToListAsync(), "Заказы"));
+    }
+
+    [Fact]
     public async Task DeliveryRolesExcludeEachOtherAndCashRolesDoNot()
     {
         await using var db = CreateDb();

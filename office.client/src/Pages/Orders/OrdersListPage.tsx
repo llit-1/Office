@@ -196,7 +196,7 @@ export default function OrdersListPage({ base, permissions }: { base: OrdersBoot
             <StatePanel
               icon={<ReceiptLongOutlinedIcon />}
               title="Заказов пока нет"
-              text="Оформите первый заказ — он появится в этом списке."
+              text={canEdit ? "Оформите первый заказ — он появится в этом списке." : "Оформленные заказы появятся в этом списке."}
               action={canEdit && base.stores.length > 0 ? <Button variant="primary" leadingIcon={<AddRoundedIcon />} onClick={newOrder}>Новый заказ</Button> : undefined}
             />
           ) : needle ? (

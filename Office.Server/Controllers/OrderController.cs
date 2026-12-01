@@ -15,15 +15,10 @@ namespace Office.Server.Controllers;
 /// <summary>Раздел «Заказы»: номенклатура, доступная торговым точкам для заказа.</summary>
 [Route("api/[controller]")]
 [ApiController]
-[Authorize(Roles = SectionRoles)]
+[Authorize(Roles = OrderRoles.Section)]
 public class OrderController : ControllerBase
 {
-    // Роли раздела. Администратор может всё, включая правку заказа после закрытия приёма.
-    // AllItemsRole заказывает любые позиции, NativeItemsRole — только с AvaliableForNative = 1.
-    private const string AdminRole = "OrdersTTAdmin";
-    private const string AllItemsRole = "Order_man";
-    private const string NativeItemsRole = "Order_woman";
-    private const string SectionRoles = AdminRole + "," + AllItemsRole + "," + NativeItemsRole;
+    private const string AdminRole = OrderRoles.Admin;
 
     private const int PreviousOrdersPerLocation = 10;
     private const int UpcomingCreationDateTimes = 7;
@@ -131,6 +126,7 @@ public class OrderController : ControllerBase
     }
 
     // GET: api/Order/rules/{ruleId}/items?actual=1
+    [Authorize(Roles = OrderRoles.Editors)]
     [HttpGet("rules/{ruleId:int}/items")]
     public async Task<ActionResult<List<OrderItemGroupDto>>> GetItems(int ruleId, [FromQuery] int? actual = null)
     {
@@ -292,6 +288,7 @@ public class OrderController : ControllerBase
     }
 
     // GET: api/Order/rules/{ruleId}/locations/{locationGuid}/contents?creationDateTime=...
+    [Authorize(Roles = OrderRoles.Editors)]
     [HttpGet("rules/{ruleId:int}/locations/{locationGuid:guid}/contents")]
     public async Task<ActionResult<OrderContentsDto>> GetOrderContents(
         int ruleId, Guid locationGuid, [FromQuery] DateTime? creationDateTime = null)
@@ -370,6 +367,7 @@ public class OrderController : ControllerBase
     // POST: api/Order/orders
     // Создаёт заказ или, если заказ с теми же CreationDateTime, Location и Rule уже есть, заменяет его позиции.
     // Пустой список позиций отменяет существующий заказ.
+    [Authorize(Roles = OrderRoles.Editors)]
     [HttpPost("orders")]
     public async Task<ActionResult<OrderDto>> SaveOrder([FromBody] SaveOrderRequest order)
     {
@@ -601,11 +599,14 @@ public class OrderController : ControllerBase
         return string.IsNullOrWhiteSpace(fullName) ? login : fullName;
     }
 
-    private bool CanUseAllItems => User.IsInRole(AdminRole) || User.IsInRole(AllItemsRole);
+    private bool CanUseAllItems => User.IsInRole(AdminRole) || User.IsInRole(OrderRoles.AllItems);
 
-    /// <summary>Позиции, которые пользователь может видеть и заказывать: NativeItemsRole — только с AvaliableForNative = 1.</summary>
+    // просмотру заказов видны все типы, но позиции он не заказывает
+    private bool CanSeeAllItems => CanUseAllItems || User.IsInRole(OrderRoles.View);
+
+    /// <summary>Позиции, которые видит пользователь: «Собственное управление» — только с AvaliableForNative = 1.</summary>
     private IQueryable<OfficeOrderItem> UsableItems(IQueryable<OfficeOrderItem> items) =>
-        CanUseAllItems ? items : items.Where(x => x.AvaliableForNative == 1);
+        CanSeeAllItems ? items : items.Where(x => x.AvaliableForNative == 1);
 
     // Даты заказов — местное время сервера без смещения, как они лежат в БД.
     private static DateTime ToServerLocalTime(DateTime value) =>

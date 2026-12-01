@@ -17,7 +17,7 @@ public class UserAttentionController(RKNETDBContext db) : ControllerBase
     public const int StaleDays = 90;
 
     // Roles that show data only for the user's trade points: without points (and without «Все ТТ») they show nothing.
-    private static readonly string[] LocationRoles = ["Calculator", "Order_man", "Order_woman", "Menu", "NX", "ReportsFranchisee"];
+    private static readonly string[] LocationRoles = ["Calculator", "Order_man", "Order_woman", "Order_view", "Menu", "NX", "ReportsFranchisee"];
 
     [HttpGet]
     public async Task<ActionResult<UserAttentionDto>> Get(CancellationToken cancellationToken)

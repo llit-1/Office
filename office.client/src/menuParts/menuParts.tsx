@@ -66,7 +66,7 @@ export const menuParts: MenuPart[] = [
     Icon: AddShoppingCartOutlinedIcon,
     path: "/Orders",
     img: "/img/shopping-basket.svg",
-    requiredRole: ["OrdersTTAdmin", "Order_man", "Order_woman"],
+    requiredRole: ["OrdersTTAdmin", "Order_man", "Order_woman", "Order_view"],
   },
   {
     name: "Сотрудники завода",

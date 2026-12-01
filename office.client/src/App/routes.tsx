@@ -9,7 +9,8 @@ import Main from "../Pages/Main/Main";
 type RequiredRole = ComponentProps<typeof RequireRole>["requiredRole"];
 
 // «Заказы ТТ»: администратор, «Заказы - Все позиции» и «Заказы - Собственное управление»
-const ordersRoles = ["OrdersTTAdmin", "Order_man", "Order_woman"];
+const orderEditorRoles = ["OrdersTTAdmin", "Order_man", "Order_woman"];
+const ordersRoles = [...orderEditorRoles, "Order_view"];
 
 export interface AppRouteConfig {
   path: string;
@@ -112,7 +113,7 @@ export const protectedRoutes: AppRouteConfig[] = [
   { path: "FactoryNX", page: "FactoryNX/FactoryNX", role: "FactoryNX" },
   { path: "Orders", page: "Orders/Orders", role: ordersRoles },
   { path: "/Orders/settings", page: "Orders/Orders", role: "OrdersTTAdmin" },
-  { path: "/Orders/order/:ruleId", page: "Orders/Orders", role: ordersRoles },
+  { path: "/Orders/order/:ruleId", page: "Orders/Orders", role: orderEditorRoles },
   { path: "FactoryPerson", page: "FactoryPerson/FactoryPerson", role: ["FactoryPerson", "FactoryPersonStaff"] },
   { path: "/FactoryPerson/Edit", page: "FactoryPerson/FactoryPersonEdit", role: ["FactoryPerson", "FactoryPersonStaff"] },
   { path: "/FactoryPerson/Edit/:id", page: "FactoryPerson/FactoryPersonEdit", role: ["FactoryPerson", "FactoryPersonStaff"] },

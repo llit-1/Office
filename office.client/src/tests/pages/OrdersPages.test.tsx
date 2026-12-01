@@ -467,6 +467,28 @@ it("роли: «Собственное управление» видит тол�
   }
 });
 
+it("«Просмотр» видит заказы и их состав, но не оформляет и не меняет", async () => {
+  const user = userEvent.setup();
+  server.setLocations([STORE_A]);
+  const order = server.addOrder({ ruleId: DAILY, locationGuid: STORE_A, creationDateTime: NEAREST, lines: [{ id: 1, quantity: 6 }] });
+  renderOrders(`/Orders?type=${DAILY}`, ["Order_view"]);
+
+  await user.click(await screen.findByRole("button", { name: `№ ${order.id}` }));
+  expect(await screen.findByRole("table", { name: "Состав заказа" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Изменить/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Новый заказ" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Настройки")).not.toBeInTheDocument();
+  cleanup();
+
+  // по прямой ссылке редактор и настройки не открываются
+  for (const path of [`/Orders/order/${DAILY}?store=${STORE_A}`, "/Orders/settings"]) {
+    renderOrders(path, ["Order_view"], DAILY);
+    expect(await screen.findByRole("region", { name: "Тип заказа" })).toBeInTheDocument();
+    cleanup();
+  }
+  expect(calls(/contents$/)).toEqual([]);
+});
+
 it("отказ сервера при сохранении показывается и не теряет набранное", async () => {
   const user = userEvent.setup();
   renderOrders(`/Orders/order/${DAILY}?store=${STORE_A}`, ["Order_man"]);

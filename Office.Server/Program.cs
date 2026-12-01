@@ -157,6 +157,7 @@ builder.Services.AddScoped<Office.Server.Calculator.CalculatorSessionSchemaIniti
 builder.Services.AddScoped<NxRoleInitializer>();
 builder.Services.AddScoped<SensorsRoleInitializer>();
 builder.Services.AddScoped<FactoryRoleInitializer>();
+builder.Services.AddScoped<OrdersRoleInitializer>();
 // Сервер Nx отвечает по https с самоподписанным сертификатом — проверку отключаем только для этого клиента.
 builder.Services
     .AddHttpClient(Office.Server.Nx.NxRestClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30))
@@ -267,6 +268,16 @@ try
 catch (Exception ex)
 {
     app.Logger.LogError(ex, "Factory role initialization failed.");
+}
+
+try
+{
+    await using var ordersRoleScope = app.Services.CreateAsyncScope();
+    await ordersRoleScope.ServiceProvider.GetRequiredService<OrdersRoleInitializer>().InitializeAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Orders role initialization failed.");
 }
 
 try
