@@ -121,6 +121,7 @@ public class StockControllerTests
         var adminOnly = new[]
         {
             nameof(StockController.WriteOff),
+            nameof(StockController.WriteOffMany),
             nameof(StockController.CreateCategory),
             nameof(StockController.CreateCategoryForm),
             nameof(StockController.UpdateCategory),
@@ -258,9 +259,109 @@ public class StockControllerTests
         Assert.Equal("A1", item.Code);
         Assert.True(item.InStorage);
 
-        using var body = JsonDocument.Parse(Assert.Single(fixture.Handler.Requests).Body!);
+        using var body = JsonDocument.Parse(fixture.Handler.Requests[0].Body!);
         Assert.Equal("1", body.RootElement.GetProperty("cathegory").GetString());
         Assert.Equal(1, body.RootElement.GetProperty("actual").GetInt32());
+    }
+
+    private const string TwoItemsGroup = """
+        [{
+          "mainCat": { "id": 1, "name": "Техника" },
+          "items": [
+            { "code": "0000000000000000000004EC", "mainCat": { "name": "Техника" } },
+            { "code": "000000000000000000000503", "mainCat": { "name": "Техника" } }
+          ]
+        }]
+        """;
+
+    [Fact]
+    public async Task SearchAddsLastCommentOfEachObject()
+    {
+        using var fixture = Create(StockRoles.User);
+        fixture.Handler.Respond = request => request.RequestUri!.AbsolutePath.EndsWith("/GetLastComments", StringComparison.Ordinal)
+            ? Json("""[{ "code": "0000000000000000000004ec", "comment": " Камчатская 3, ИП ", "user": "petrov", "dateTime": "2026-11-20T10:15:00" }]""")
+            : Json(TwoItemsGroup);
+
+        var result = await fixture.Controller.Search(new StockSearchRequest(), CancellationToken.None);
+
+        var items = Assert.Single(result.Value!).Items;
+        Assert.Equal(new StockCommentDto("Камчатская 3, ИП", "petrov", "2026-11-20T10:15:00"), items[0].LastComment);
+        Assert.Null(items[1].LastComment);
+
+        var commentsRequest = fixture.Handler.Requests[1];
+        Assert.Equal("/api/transfer/GetLastComments", commentsRequest.Path);
+        Assert.Equal(["0000000000000000000004EC", "000000000000000000000503"], JsonSerializer.Deserialize<string[]>(commentsRequest.Body!)!);
+    }
+
+    [Fact]
+    public async Task SearchShowsObjectsWhenCommentsAreUnavailable()
+    {
+        using var fixture = Create(StockRoles.User);
+        fixture.Handler.Respond = request => request.RequestUri!.AbsolutePath.EndsWith("/GetLastComments", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : Json(TwoItemsGroup);
+
+        var result = await fixture.Controller.Search(new StockSearchRequest(), CancellationToken.None);
+
+        var items = Assert.Single(result.Value!).Items;
+        Assert.Equal(2, items.Count);
+        Assert.All(items, item => Assert.Null(item.LastComment));
+    }
+
+    [Fact]
+    public async Task BulkWriteOffReportsObjectsRejectedByWarehouse()
+    {
+        using var fixture = Create(StockRoles.Admin);
+        fixture.Handler.Respond = request =>
+            request.Content!.ReadAsStringAsync().Result.Contains("000000000000000000000503", StringComparison.Ordinal)
+                ? Json("""{ "message": "объект уже списан" }""", HttpStatusCode.BadRequest)
+                : Json("");
+
+        var result = await fixture.Controller.WriteOffMany(new StockBulkWriteOffRequest
+        {
+            Codes = ["4ec", "503", "504", "4EC"],
+            Comment = " Сломан ФН ",
+        }, CancellationToken.None);
+
+        Assert.Equal(["0000000000000000000004EC", "000000000000000000000504"], result.Value!.WrittenOff);
+        var failure = Assert.Single(result.Value.Failed);
+        Assert.Equal(new StockWriteOffFailureDto("000000000000000000000503", "объект уже списан"), failure);
+
+        Assert.Equal(3, fixture.Handler.Requests.Count);
+        using var body = JsonDocument.Parse(fixture.Handler.Requests[0].Body!);
+        Assert.Equal("ivanov", body.RootElement.GetProperty("user").GetString());
+        Assert.Equal("Сломан ФН", body.RootElement.GetProperty("comment").GetString());
+    }
+
+    [Fact]
+    public async Task BulkWriteOffStopsWhenWarehouseIsDown()
+    {
+        using var fixture = Create(StockRoles.Admin);
+        fixture.Handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+
+        var result = await fixture.Controller.WriteOffMany(
+            new StockBulkWriteOffRequest { Codes = ["1", "2", "3"], Comment = "Сломан ФН" },
+            CancellationToken.None);
+
+        Assert.Empty(result.Value!.WrittenOff);
+        Assert.Equal(3, result.Value.Failed.Count);
+        Assert.Single(fixture.Handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(new string[0], "Сломан ФН")]
+    [InlineData(new[] { "ABC" }, " x ")]
+    [InlineData(new[] { "ABC", "XYZ" }, "Сломан ФН")]
+    public async Task BulkWriteOffRejectsIncompleteRequestWithoutCallingWarehouse(string[] codes, string comment)
+    {
+        using var fixture = Create(StockRoles.Admin);
+
+        var result = await fixture.Controller.WriteOffMany(
+            new StockBulkWriteOffRequest { Codes = [.. codes], Comment = comment },
+            CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Empty(fixture.Handler.Requests);
     }
 
     [Fact]

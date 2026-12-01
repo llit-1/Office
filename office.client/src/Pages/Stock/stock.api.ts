@@ -1,5 +1,6 @@
 import { ApiError, get, getFriendlyErrorMessage, post } from "../../Services/api";
 import type {
+  StockBulkWriteOffResult,
   StockHolderForm,
   StockHolderOption,
   StockLookups,
@@ -44,6 +45,9 @@ export const sendStockTransfer = (request: StockTransferRequest) =>
 
 export const writeOffStockObject = (code: string, comment: string) =>
   post<void>(`/stock/objects/${encodeURIComponent(code)}/write-off`, { comment });
+
+export const writeOffStockObjects = (codes: string[], comment: string) =>
+  post<StockBulkWriteOffResult>("/stock/write-off", { codes, comment });
 
 const SERVER_MESSAGE_STATUSES = new Set([400, 404, 409, 422, 502, 503]);
 

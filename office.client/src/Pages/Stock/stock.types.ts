@@ -48,6 +48,7 @@ export type StockSearchItem = {
   holderName: string | null;
   locationName: string | null;
   inStorage: boolean;
+  lastComment?: StockComment | null;
 };
 
 export type StockSearchGroup = {
@@ -91,4 +92,20 @@ export type StockTransferRequest = {
   holderId: number | null;
   comment: string;
   items: Array<{ code: string; locationGuid: string | null; holderId: number | null; comment: string | null }>;
+};
+
+export type StockComment = {
+  text: string;
+  user: string | null;
+  dateTime: string | null;
+};
+
+export type StockWriteOffFailure = {
+  code: string;
+  message: string;
+};
+
+export type StockBulkWriteOffResult = {
+  writtenOff: string[];
+  failed: StockWriteOffFailure[];
 };

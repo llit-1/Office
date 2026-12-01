@@ -162,7 +162,60 @@ namespace Office.Server.Controllers
                     items));
             }
 
-            return result;
+            return await AttachLastCommentsAsync(result, cancellationToken);
+        }
+
+        // Последний комментарий дополняет поиск, но не обязателен: без него таблица всё равно показывается.
+        private async Task<List<StockSearchGroupDto>> AttachLastCommentsAsync(
+            List<StockSearchGroupDto> groups,
+            CancellationToken cancellationToken)
+        {
+            var codes = groups.SelectMany(group => group.Items)
+                .Select(item => StockObjectCode.TryNormalize(item.Code, out var code) ? code : null)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (codes.Count == 0)
+            {
+                return groups;
+            }
+
+            List<WarehouseLastComment>? comments;
+            try
+            {
+                comments = await _warehouseApi.SendAsync<List<WarehouseLastComment>>(
+                    HttpMethod.Post, "transfer/GetLastComments", codes, cancellationToken);
+            }
+            catch (WarehouseApiException)
+            {
+                // Клиент склада уже записал причину в лог.
+                return groups;
+            }
+
+            var byCode = new Dictionary<string, StockCommentDto>(StringComparer.Ordinal);
+            foreach (var comment in comments ?? [])
+            {
+                if (StockObjectCode.TryNormalize(comment.Code, out var code) && Text(comment.Comment) is string text)
+                {
+                    byCode[code] = new StockCommentDto(text, Text(comment.User), Text(comment.DateTime));
+                }
+            }
+
+            if (byCode.Count == 0)
+            {
+                return groups;
+            }
+
+            return groups
+                .Select(group => group with
+                {
+                    Items = group.Items
+                        .Select(item => StockObjectCode.TryNormalize(item.Code, out var code) && byCode.TryGetValue(code, out var comment)
+                            ? item with { LastComment = comment }
+                            : item)
+                        .ToList(),
+                })
+                .ToList();
         }
 
         // Карточка объекта: текущее состояние и история операций
@@ -324,25 +377,103 @@ namespace Office.Server.Controllers
                 return BadRequest(InvalidCodeError());
             }
 
-            var comment = Clean(request.Comment);
-            if (comment is null || comment.Length < 2)
+            if (ValidateWriteOffComment(request.Comment, out var comment) is object error)
             {
-                return BadRequest(new { message = "Укажите причину списания." });
+                return BadRequest(error);
             }
 
-            if (comment.Length > MaxCommentLength)
+            await SendWriteOffAsync(normalizedCode, login, comment, cancellationToken);
+            return NoContent();
+        }
+
+        // Массовое списание с одной причиной. Складская API списывает по одному объекту,
+        // поэтому ответ перечисляет, что списалось, а что нет, и клиент может повторить только упавшие.
+        [HttpPost("write-off")]
+        [Authorize(Roles = StockRoles.Admin)]
+        public async Task<ActionResult<StockBulkWriteOffResultDto>> WriteOffMany(
+            [FromBody] StockBulkWriteOffRequest request,
+            CancellationToken cancellationToken)
+        {
+            var login = User.Identity?.Name;
+            if (string.IsNullOrWhiteSpace(login))
             {
-                return BadRequest(new { message = $"Причина списания не должна быть длиннее {MaxCommentLength} символов." });
+                return Unauthorized();
             }
 
-            await _warehouseApi.SendAsync(HttpMethod.Delete, "objects/WriteOffObject", new
+            var codes = new List<string>();
+            foreach (var raw in request.Codes ?? [])
             {
-                id = normalizedCode,
+                if (!StockObjectCode.TryNormalize(raw, out var code))
+                {
+                    return BadRequest(InvalidCodeError());
+                }
+
+                if (!codes.Contains(code, StringComparer.Ordinal))
+                {
+                    codes.Add(code);
+                }
+            }
+
+            if (codes.Count == 0)
+            {
+                return BadRequest(new { message = "Выберите хотя бы один объект." });
+            }
+
+            if (codes.Count > MaxTransferItems)
+            {
+                return BadRequest(new { message = $"За один раз можно списать не больше {MaxTransferItems} объектов." });
+            }
+
+            if (ValidateWriteOffComment(request.Comment, out var comment) is object error)
+            {
+                return BadRequest(error);
+            }
+
+            var writtenOff = new List<string>(codes.Count);
+            var failed = new List<StockWriteOffFailureDto>();
+            foreach (var code in codes)
+            {
+                try
+                {
+                    await SendWriteOffAsync(code, login, comment, cancellationToken);
+                    writtenOff.Add(code);
+                }
+                catch (WarehouseApiException exception) when (exception.StatusCode < StatusCodes.Status500InternalServerError)
+                {
+                    // Отказ по конкретному объекту (уже списан, нет в базе) не мешает остальным.
+                    failed.Add(new StockWriteOffFailureDto(code, exception.Message));
+                }
+                catch (WarehouseApiException exception)
+                {
+                    // Складская система недоступна: остальные запросы упадут так же, не ждём каждый.
+                    failed.AddRange(codes.Skip(writtenOff.Count + failed.Count)
+                        .Select(rest => new StockWriteOffFailureDto(rest, exception.Message)));
+                    break;
+                }
+            }
+
+            return new StockBulkWriteOffResultDto(writtenOff, failed);
+        }
+
+        private Task SendWriteOffAsync(string code, string login, string comment, CancellationToken cancellationToken) =>
+            _warehouseApi.SendAsync(HttpMethod.Delete, "objects/WriteOffObject", new
+            {
+                id = code,
                 user = login,
                 comment,
             }, cancellationToken);
 
-            return NoContent();
+        private static object? ValidateWriteOffComment(string? raw, out string comment)
+        {
+            comment = Clean(raw) ?? string.Empty;
+            if (comment.Length < 2)
+            {
+                return new { message = "Укажите причину списания." };
+            }
+
+            return comment.Length > MaxCommentLength
+                ? new { message = $"Причина списания не должна быть длиннее {MaxCommentLength} символов." }
+                : null;
         }
 
         private Guid StorageLocationGuid =>

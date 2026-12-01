@@ -129,6 +129,79 @@
   transition: transform var(--duration-fast) var(--easing-standard);
 }
 
+/* ===== Выбор объектов для списания ===== */
+
+.table .selectCell {
+  width: 44px;
+  padding-right: 0;
+  line-height: 0;
+}
+
+.table .selectCell + .toggleCell {
+  width: 48px;
+  padding-left: var(--space-1);
+}
+
+.table .itemRow .selectCell {
+  vertical-align: top;
+  padding-top: calc(var(--space-2) + 1px);
+}
+
+.itemRow[data-selectable="true"] {
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+.itemRow[data-selectable="true"]:hover {
+  background: color-mix(in srgb, var(--color-border-strong) 18%, var(--color-surface));
+}
+
+.itemRow[data-selectable="true"][data-storage="true"]:hover {
+  background: color-mix(in srgb, var(--color-success-bg) 100%, var(--color-text) 4%);
+}
+
+.itemRow[data-selected="true"],
+.itemRow[data-selected="true"][data-storage="true"] {
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+}
+
+.itemRow[data-selected="true"]:hover,
+.itemRow[data-selected="true"][data-storage="true"]:hover {
+  background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
+}
+
+.writeOffButton {
+  border-color: var(--color-danger);
+  color: var(--color-danger-text);
+}
+
+.writeOffButton:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+/* ===== Последний комментарий ===== */
+
+.table .commentHead {
+  width: 22%;
+}
+
+.commentText {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.commentMeta {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
 .groupRow {
   cursor: pointer;
 }
@@ -295,8 +368,33 @@
   }
 
   .table .itemRow .holderCell,
-  .table .itemRow .locationCell {
+  .table .itemRow .locationCell,
+  .table .itemRow .commentCell {
     grid-column: 1 / -1;
+  }
+
+  .table .groupRow .groupCommentCell {
+    display: none;
+  }
+
+  /* На телефоне чекбокс встаёт справа во второй строке, рядом со статусом. */
+  .table .groupRow .selectCell,
+  .table .itemRow .selectCell {
+    grid-column: 2;
+    grid-row: 2;
+    width: auto;
+    padding: 0;
+    text-align: right;
+  }
+
+  .table .groupRow .selectCell + .toggleCell {
+    grid-row: 3 / span 2;
+  }
+
+  /* У активного объекта ячейка статуса визуально пустая, чекбокс встаёт на её место рядом с кодом. */
+  .table .itemRow .selectCell {
+    grid-row: 1;
+    align-self: start;
   }
 
   .table .moreRow td {

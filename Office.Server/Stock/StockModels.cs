@@ -71,6 +71,14 @@ public sealed class WarehouseHistoryEntry
     public WarehouseObject? WarehouseObjects { get; set; }
 }
 
+public sealed class WarehouseLastComment
+{
+    public string? Code { get; set; }
+    public string? Comment { get; set; }
+    public string? User { get; set; }
+    public string? DateTime { get; set; }
+}
+
 // ===== Контракт api/stock для клиента Office =====
 
 public sealed record StockLocationOption(Guid Guid, string Name, bool Actual);
@@ -108,7 +116,10 @@ public sealed record StockSearchItemDto(
     string? Name,
     string? HolderName,
     string? LocationName,
-    bool InStorage);
+    bool InStorage,
+    StockCommentDto? LastComment = null);
+
+public sealed record StockCommentDto(string Text, string? User, string? DateTime);
 
 public sealed record StockSearchGroupDto(
     string Key,
@@ -170,3 +181,15 @@ public sealed class StockWriteOffRequest
 {
     public string? Comment { get; set; }
 }
+
+public sealed class StockBulkWriteOffRequest
+{
+    public List<string>? Codes { get; set; }
+    public string? Comment { get; set; }
+}
+
+public sealed record StockWriteOffFailureDto(string Code, string Message);
+
+public sealed record StockBulkWriteOffResultDto(
+    IReadOnlyList<string> WrittenOff,
+    IReadOnlyList<StockWriteOffFailureDto> Failed);

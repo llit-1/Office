@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useNotifications } from "@toolpad/core";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import FilterAltOffRoundedIcon from "@mui/icons-material/FilterAltOffRounded";
@@ -15,12 +17,31 @@ import LoadingSpinner from "../../Components/LoadingSpinner/LoadingSpinner";
 import Modal from "../../Components/Modal/Modal";
 import OutlinedField from "../../Components/OutlinedField/OutlinedField";
 import Select from "../../Components/Select/Select";
+import type { RootState } from "../../Store";
+import BulkWriteOffModal from "./components/BulkWriteOffModal";
 import LocationPickerModal from "./components/LocationPickerModal";
+import SelectCheckbox from "./components/SelectCheckbox";
 import StockObjectDetails from "./components/StockObjectDetails";
 import { StockBadge, StockState } from "./components/StockUi";
 import { getStockErrorMessage, getStockLookups, searchStock } from "./stock.api";
-import type { StockCategoryOption, StockLookups, StockSearchGroup, StockSearchRequest } from "./stock.types";
-import { formatCount, formatObjectCode, normalizeSearchText, objectsLabel, readSessionValue, writeSessionValue } from "./stock.utils";
+import type {
+  StockBulkWriteOffResult,
+  StockCategoryOption,
+  StockComment,
+  StockLookups,
+  StockSearchGroup,
+  StockSearchItem,
+  StockSearchRequest,
+} from "./stock.types";
+import {
+  formatCount,
+  formatObjectCode,
+  formatStockDateTime,
+  normalizeSearchText,
+  objectsLabel,
+  readSessionValue,
+  writeSessionValue,
+} from "./stock.utils";
 import shared from "./StockShared.module.css";
 import styles from "./StockSearch.module.css";
 
@@ -60,6 +81,31 @@ const toRequest = (filters: Filters): StockSearchRequest => ({
 const categoryLabel = (category: StockCategoryOption) =>
   category.actual ? category.name : `${category.name} (неактуальна)`;
 
+const STOCK_ADMIN_ROLE = "StockAdmin";
+
+// Клик по ссылке, кнопке или полю внутри строки не должен менять выбор строки.
+const isInteractiveTarget = (event: MouseEvent) =>
+  event.target instanceof Element && event.target.closest("button, a, input, label, textarea, select") !== null;
+
+const hasTextSelection = () => (window.getSelection()?.toString() ?? "").length > 0;
+
+function selectionState(codes: string[], selected: ReadonlySet<string>) {
+  const count = codes.filter((code) => selected.has(code)).length;
+  return { checked: codes.length > 0 && count === codes.length, indeterminate: count > 0 && count < codes.length };
+}
+
+function CommentCell({ comment }: { comment: StockComment | null | undefined }) {
+  if (!comment) return null;
+
+  const meta = [comment.dateTime ? formatStockDateTime(comment.dateTime) : null, comment.user].filter(Boolean).join(" · ");
+  return (
+    <>
+      <span className={styles.commentText} title={comment.text}>{comment.text}</span>
+      {meta ? <span className={styles.commentMeta}>{meta}</span> : null}
+    </>
+  );
+}
+
 export default function StockSearchPage() {
   const ids = useId();
   const navigate = useNavigate();
@@ -78,6 +124,9 @@ export default function StockSearchPage() {
   const [quickFilter, setQuickFilter] = useState("");
   const [locationsOpen, setLocationsOpen] = useState(false);
   const [detailsCode, setDetailsCode] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [writeOffOpen, setWriteOffOpen] = useState(false);
+  const isStockAdmin = useSelector((state: RootState) => state.userData.roles.includes(STOCK_ADMIN_ROLE));
 
   const requestIdRef = useRef(0);
   const lastRequestRef = useRef<StockSearchRequest | null>(null);
@@ -106,10 +155,15 @@ export default function StockSearchPage() {
       setGroups(result);
       setResultWrittenOff(request.writtenOff);
       setSearchError("");
-      if (!background) {
+      if (background) {
+        // После списания выбранными остаются только объекты, которые всё ещё есть в результатах.
+        const codes = new Set(result.flatMap((group) => group.items.map((item) => item.code)));
+        setSelected((prev) => new Set([...prev].filter((code) => codes.has(code))));
+      } else {
         setExpanded(new Set(result.length === 1 ? [result[0].key] : []));
         setItemLimits({});
         setQuickFilter("");
+        setSelected(new Set());
       }
     } catch (error) {
       if (requestId !== requestIdRef.current) return;
@@ -212,6 +266,50 @@ export default function StockSearchPage() {
   const visibleObjects = visibleGroups.reduce((sum, group) => sum + group.items.length, 0);
   const allExpanded = visibleGroups.length > 0 && visibleGroups.every((group) => expanded.has(group.key));
 
+  const canSelect = isStockAdmin && !resultWrittenOff;
+  const columnCount = canSelect ? 9 : 8;
+
+  const itemsByCode = useMemo(
+    () => new Map((groups ?? []).flatMap((group) => group.items.map((item) => [item.code, item] as const))),
+    [groups],
+  );
+  const selectedItems = useMemo(
+    () => [...selected]
+      .sort()
+      .map((code) => itemsByCode.get(code))
+      .filter((item): item is StockSearchItem => item !== undefined),
+    [selected, itemsByCode],
+  );
+
+  const setCodesSelected = (codes: string[], value: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const code of codes) {
+        if (value) next.add(code);
+        else next.delete(code);
+      }
+      return next;
+    });
+  };
+
+  const toggleCode = (code: string) => setCodesSelected([code], !selected.has(code));
+
+  useEffect(() => {
+    // Убрали из списания последний объект или он пропал из результатов: закрываем модалку, чтобы она не всплыла при новом выборе.
+    if (writeOffOpen && selectedItems.length === 0) setWriteOffOpen(false);
+  }, [writeOffOpen, selectedItems.length]);
+
+  const handleWrittenOff = (result: StockBulkWriteOffResult) => {
+    const failed = new Set(result.failed.map((failure) => failure.code));
+    setSelected(failed);
+    if (failed.size === 0) setWriteOffOpen(false);
+
+    if (result.writtenOff.length > 0) {
+      notifications.show(`Списано: ${objectsLabel(result.writtenOff.length)}`, { severity: "success", autoHideDuration: 4000 });
+      if (lastRequestRef.current) void runSearch(lastRequestRef.current, true);
+    }
+  };
+
   const toggleGroup = (key: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -274,12 +372,14 @@ export default function StockSearchPage() {
           <caption className={shared.srOnly}>Найденные объекты, сгруппированные по наименованию</caption>
           <thead>
             <tr>
+              {canSelect ? <th scope="col" className={styles.selectCell}><span className={shared.srOnly}>Выбор</span></th> : null}
               <th scope="col" className={styles.toggleCell}><span className={shared.srOnly}>Раскрыть группу</span></th>
               <th scope="col">Категория</th>
               <th scope="col">Подкатегория</th>
               <th scope="col">Наименование</th>
               <th scope="col">Держатель</th>
               <th scope="col">Торговая точка</th>
+              <th scope="col" className={styles.commentHead}>{resultWrittenOff ? "Причина" : "Комментарий"}</th>
               <th scope="col" className={styles.num}>Объектов</th>
             </tr>
           </thead>
@@ -289,10 +389,22 @@ export default function StockSearchPage() {
             const items = isOpen ? group.items.slice(0, limit) : [];
             const hiddenCount = isOpen ? group.items.length - items.length : 0;
             const title = group.name ?? group.subCategory ?? group.category ?? "Без категории";
+            const groupCodes = group.items.map((item) => item.code);
+            const groupState = selectionState(groupCodes, selected);
 
             return (
               <tbody key={group.key}>
                 <tr className={styles.groupRow} data-expanded={isOpen} onClick={() => toggleGroup(group.key)}>
+                  {canSelect ? (
+                    <td className={styles.selectCell} onClick={(event) => event.stopPropagation()}>
+                      <SelectCheckbox
+                        checked={groupState.checked}
+                        indeterminate={groupState.indeterminate}
+                        onChange={() => setCodesSelected(groupCodes, !groupState.checked)}
+                        aria-label={`Выбрать группу «${title}»`}
+                      />
+                    </td>
+                  ) : null}
                   <td className={styles.toggleCell}>
                     <button
                       type="button"
@@ -312,6 +424,7 @@ export default function StockSearchPage() {
                   <td className={styles.nameCell}><span className={shared.cellLabel}>Наименование</span>{group.name ?? "—"}</td>
                   <td className={styles.holderCell}><span className={shared.cellLabel}>Держатель</span>{group.holderName ?? "—"}</td>
                   <td className={styles.locationCell}><span className={shared.cellLabel}>Торговая точка</span>{group.locationName ?? "—"}</td>
+                  <td className={styles.groupCommentCell} aria-hidden="true" />
                   <td className={`${styles.num} ${styles.countCell}`}>
                     <StockBadge tone="neutral">{group.items.length}</StockBadge>
                   </td>
@@ -322,7 +435,22 @@ export default function StockSearchPage() {
                     key={item.code}
                     className={styles.itemRow}
                     data-storage={!resultWrittenOff && item.inStorage ? "true" : undefined}
+                    data-selectable={canSelect ? "true" : undefined}
+                    data-selected={canSelect && selected.has(item.code) ? "true" : undefined}
+                    onClick={canSelect ? (event) => {
+                      if (isInteractiveTarget(event) || hasTextSelection()) return;
+                      toggleCode(item.code);
+                    } : undefined}
                   >
+                    {canSelect ? (
+                      <td className={styles.selectCell}>
+                        <SelectCheckbox
+                          checked={selected.has(item.code)}
+                          onChange={() => toggleCode(item.code)}
+                          aria-label={`Выбрать объект ${formatObjectCode(item.code)}`}
+                        />
+                      </td>
+                    ) : null}
                     <td className={styles.toggleCell} aria-hidden="true" />
                     <td colSpan={3} className={styles.itemMain}>
                       <div className={styles.itemInfo}>
@@ -341,6 +469,10 @@ export default function StockSearchPage() {
                     </td>
                     <td className={styles.holderCell}><span className={shared.cellLabel}>Держатель</span>{item.holderName ?? "—"}</td>
                     <td className={styles.locationCell}><span className={shared.cellLabel}>Торговая точка</span>{item.locationName ?? "—"}</td>
+                    <td className={styles.commentCell}>
+                      <span className={shared.cellLabel}>{resultWrittenOff ? "Причина" : "Комментарий"}</span>
+                      <CommentCell comment={item.lastComment} />
+                    </td>
                     <td className={`${styles.num} ${styles.statusCell}`}>
                       {resultWrittenOff ? (
                         <StockBadge tone="danger">Списан</StockBadge>
@@ -353,7 +485,7 @@ export default function StockSearchPage() {
 
                 {hiddenCount > 0 ? (
                   <tr className={styles.moreRow}>
-                    <td colSpan={7}>
+                    <td colSpan={columnCount}>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -522,6 +654,19 @@ export default function StockSearchPage() {
                   {allExpanded ? "Свернуть все" : "Развернуть все"}
                 </Button>
               ) : null}
+              {canSelect && selectedItems.length > 0 ? (
+                <>
+                  <Button variant="ghost" onClick={() => setSelected(new Set())}>Снять выбор</Button>
+                  <Button
+                    variant="secondary"
+                    className={styles.writeOffButton}
+                    leadingIcon={<DeleteOutlineRoundedIcon />}
+                    onClick={() => setWriteOffOpen(true)}
+                  >
+                    Списать выбранное ({selectedItems.length})
+                  </Button>
+                </>
+              ) : null}
             </div>
           ) : null}
         </header>
@@ -540,6 +685,14 @@ export default function StockSearchPage() {
           }}
         />
       ) : null}
+
+      <BulkWriteOffModal
+        isOpen={writeOffOpen && canSelect}
+        items={selectedItems}
+        onClose={() => setWriteOffOpen(false)}
+        onRemove={(code) => setCodesSelected([code], false)}
+        onResult={handleWrittenOff}
+      />
 
       <Modal
         isOpen={detailsCode !== null}
