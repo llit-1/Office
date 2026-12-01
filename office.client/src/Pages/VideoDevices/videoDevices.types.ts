@@ -40,6 +40,14 @@ export type DevicePresence = {
   ramPhysicalMb?: number | null;
   /** Сколько файлов приставка не скачала из-за нехватки места. */
   notEnoughSpaceItems?: number | null;
+  /** Чем занята память, МБ (сборки с 2.0.3). Other — система, другие приложения и их обновления. */
+  storageTotalMb?: number | null;
+  storageVideoMb?: number | null;
+  storageMusicMb?: number | null;
+  storageAdsMb?: number | null;
+  /** Остатки старых версий приложения: старая папка музыки, APK обновлений, файлы в корне Download. */
+  storageLeftoversMb?: number | null;
+  storageOtherMb?: number | null;
   cpuTempC?: number | null;
   /** Громкость музыки в системе приставки, 0–100. */
   volumePercent?: number | null;

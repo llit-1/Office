@@ -155,6 +155,25 @@ function formatMb(mb: number): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1).replace(".", ",")} ГБ` : `${mb} МБ`;
 }
 
+/**
+ * Чем занята память: по частям, крупное первым. null — приставка разбивку не прислала (сборки до 2.0.3).
+ * Видео в режиме музыки не нужно (приложение его не чистит) — помечаем, как и остатки старых версий.
+ */
+export function describeStorage(presence: DevicePresence): { text: string; hasWaste: boolean } | null {
+  if (presence.storageTotalMb == null || presence.storageOtherMb == null) return null;
+  const music = presence.mode === "music";
+  const parts: { name: string; mb: number; waste?: boolean }[] = [
+    { name: "музыка", mb: presence.storageMusicMb ?? 0 },
+    { name: music ? "видео (для музыки не нужно)" : "видео", mb: presence.storageVideoMb ?? 0, waste: music },
+    { name: "реклама", mb: presence.storageAdsMb ?? 0 },
+    { name: "остатки старых версий", mb: presence.storageLeftoversMb ?? 0, waste: true },
+    { name: "система и другие приложения", mb: presence.storageOtherMb },
+  ].filter((part) => part.mb > 0);
+  parts.sort((a, b) => b.mb - a.mb);
+  const text = `${parts.map((part) => `${part.name} ${formatMb(part.mb)}`).join(" · ")} (всего ${formatMb(presence.storageTotalMb)})`;
+  return { text, hasWaste: parts.some((part) => part.waste && part.mb >= 50) };
+}
+
 function formatDateTime(isoUtc: string): string {
   return new Date(isoUtc).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
@@ -215,6 +234,8 @@ export function diagnosticFacts(presence: DevicePresence, now: number = Date.now
   }
   add("Портал", presence.portalHost);
   if (presence.freeSpaceMb != null) add("Свободно места", formatMb(presence.freeSpaceMb), presence.freeSpaceMb < 500 ? "danger" : undefined);
+  const storage = describeStorage(presence);
+  if (storage) add("Чем занята память", storage.text, storage.hasWaste ? "warning" : undefined, true);
   if (presence.ramFreeMb != null) {
     // Общий объём — физический, если приставка его сообщила: прошивки-подделки завышают заявленный
     const total = presence.ramPhysicalMb || presence.ramTotalMb;

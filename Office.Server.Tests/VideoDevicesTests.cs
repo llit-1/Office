@@ -633,6 +633,43 @@ public sealed class VideoDevicesTests : IDisposable
         Assert.Equal(severity == "critical" ? DevicePresence.SeverityCritical : DevicePresence.SeverityWarning, presence.Severity);
     }
 
+    [Fact]
+    public void Presence_StorageBreakdown_OtherIsUsedMinusOurs()
+    {
+        var now = new DateTime(2026, 11, 23, 12, 0, 0, DateTimeKind.Utc);
+        var presence = DevicePresence.Describe(new VideoDeviceHeartbeat
+        {
+            LastSeenUtc = now,
+            Mode = "music",
+            IsPlaying = true,
+            LastConfigOkUtc = now,
+            FreeSpaceMb = 116,
+            StorageTotalMb = 3158,
+            StorageMusicMb = 1880,
+            StorageVideoMb = 60,
+            StorageAdsMb = 2,
+            StorageLeftoversMb = 8
+        }, now, DevicePresence.DefaultOfflineAfter)!;
+
+        Assert.Equal(1880, presence.StorageMusicMb);
+        Assert.Equal(3158 - 116 - 1880 - 60 - 2 - 8, presence.StorageOtherMb);
+    }
+
+    [Fact]
+    public void Presence_StorageBreakdown_AbsentForOldBuilds()
+    {
+        var now = new DateTime(2026, 11, 23, 12, 0, 0, DateTimeKind.Utc);
+        var presence = DevicePresence.Describe(new VideoDeviceHeartbeat
+        {
+            LastSeenUtc = now,
+            IsPlaying = true,
+            LastConfigOkUtc = now,
+            FreeSpaceMb = 116
+        }, now, DevicePresence.DefaultOfflineAfter)!;
+
+        Assert.Null(presence.StorageOtherMb);
+    }
+
     [Theory]
     // X96Q-подделка: заявлено 2 ГБ, физически 1 ГБ
     [InlineData(2048L, 1024L, true)]

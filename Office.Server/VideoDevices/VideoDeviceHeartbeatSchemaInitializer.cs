@@ -82,6 +82,16 @@ IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'LastAutoRebootUtc') IS NULL
     ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [LastAutoRebootUtc] datetime2 NULL;
 IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'LastAutoRebootReason') IS NULL
     ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [LastAutoRebootReason] nvarchar(20) NULL;
+IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'StorageTotalMb') IS NULL
+    ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [StorageTotalMb] bigint NULL;
+IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'StorageVideoMb') IS NULL
+    ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [StorageVideoMb] bigint NULL;
+IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'StorageMusicMb') IS NULL
+    ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [StorageMusicMb] bigint NULL;
+IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'StorageAdsMb') IS NULL
+    ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [StorageAdsMb] bigint NULL;
+IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'StorageLeftoversMb') IS NULL
+    ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [StorageLeftoversMb] bigint NULL;
 
 -- Публичные ключи ADB (сервер и инженеры). Приставки с root дописывают их в /data/misc/adb/adb_keys,
 -- чтобы подключение по ADB не требовало нажимать «Разрешить» на месте. Ключи заносятся вручную в БД.

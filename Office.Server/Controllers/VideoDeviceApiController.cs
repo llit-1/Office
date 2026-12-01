@@ -182,6 +182,11 @@ public class VideoDeviceApiController(
         heartbeat.RamTotalMb = request.RamTotalMb is > 0 ? request.RamTotalMb : null;
         heartbeat.RamPhysicalMb = request.RamPhysicalMb is > 0 and < 1024 * 1024 ? request.RamPhysicalMb : null;
         heartbeat.NotEnoughSpaceItems = request.NotEnoughSpaceItems is >= 0 and < 100000 ? request.NotEnoughSpaceItems : null;
+        heartbeat.StorageTotalMb = ValidStorageMb(request.StorageTotalMb);
+        heartbeat.StorageVideoMb = ValidStorageMb(request.StorageVideoMb);
+        heartbeat.StorageMusicMb = ValidStorageMb(request.StorageMusicMb);
+        heartbeat.StorageAdsMb = ValidStorageMb(request.StorageAdsMb);
+        heartbeat.StorageLeftoversMb = ValidStorageMb(request.StorageLeftoversMb);
         heartbeat.CpuTempC = request.CpuTempC is >= -20 and <= 150 ? request.CpuTempC : null;
         heartbeat.VolumePercent = request.VolumePercent is >= 0 and <= 100 ? request.VolumePercent : null;
         heartbeat.SystemMuted = request.SystemMuted;
@@ -281,6 +286,9 @@ public class VideoDeviceApiController(
         const long limit = 10L * 365 * 24 * 3600;
         return (int)Math.Clamp(seconds, -limit, limit);
     }
+
+    /// <summary>Размер в МБ из сигнала: отрицательные и невозможные (больше 10 ТБ) не храним.</summary>
+    private static long? ValidStorageMb(long? mb) => mb is >= 0 and < 10L * 1024 * 1024 ? mb : null;
 
     private static string? Truncate(string? value, int maxLength)
     {
@@ -532,6 +540,12 @@ public class VideoDeviceApiController(
         public long? LastAutoRebootSecondsAgo { get; set; }
         /// <summary>Причина: "uptime", "playback_stall", "app_hang", "no_content".</summary>
         public string? LastAutoRebootReason { get; set; }
+        /// <summary>Чем занята память, МБ: размер раздела и папки приложения (остальное портал считает сам).</summary>
+        public long? StorageTotalMb { get; set; }
+        public long? StorageVideoMb { get; set; }
+        public long? StorageMusicMb { get; set; }
+        public long? StorageAdsMb { get; set; }
+        public long? StorageLeftoversMb { get; set; }
     }
 
     public class DeviceConfigDto

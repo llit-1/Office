@@ -63,6 +63,18 @@ public static class DevicePresence
     /// <summary>Сколько показывать замечание «сама перезагрузилась».</summary>
     private static readonly TimeSpan AutoRebootNoticeWindow = TimeSpan.FromHours(24);
 
+    /// <summary>
+    /// Сколько памяти занято не нами (система, другие приложения, их обновления): занято всего минус наши папки.
+    /// null — приставка не прислала разбивку (сборки до 2.0.3).
+    /// </summary>
+    public static long? StorageOtherMb(VideoDeviceHeartbeat heartbeat)
+    {
+        if (heartbeat.StorageTotalMb is not { } total || heartbeat.FreeSpaceMb is not { } free) return null;
+        var ours = (heartbeat.StorageVideoMb ?? 0) + (heartbeat.StorageMusicMb ?? 0)
+            + (heartbeat.StorageAdsMb ?? 0) + (heartbeat.StorageLeftoversMb ?? 0);
+        return Math.Max(0, total - free - ours);
+    }
+
     public static string AutoRebootReasonText(string? reason) => reason switch
     {
         "uptime" => "плановая, долго работала без перезагрузки",
@@ -305,6 +317,12 @@ public static class DevicePresence
             RamTotalMb = heartbeat.RamTotalMb,
             RamPhysicalMb = heartbeat.RamPhysicalMb,
             NotEnoughSpaceItems = heartbeat.NotEnoughSpaceItems,
+            StorageTotalMb = heartbeat.StorageTotalMb,
+            StorageVideoMb = heartbeat.StorageVideoMb,
+            StorageMusicMb = heartbeat.StorageMusicMb,
+            StorageAdsMb = heartbeat.StorageAdsMb,
+            StorageLeftoversMb = heartbeat.StorageLeftoversMb,
+            StorageOtherMb = StorageOtherMb(heartbeat),
             CpuTempC = heartbeat.CpuTempC,
             VolumePercent = heartbeat.VolumePercent,
             SystemMuted = heartbeat.SystemMuted,
@@ -427,6 +445,13 @@ public static class DevicePresence
         public long? RamTotalMb { get; set; }
         public long? RamPhysicalMb { get; set; }
         public int? NotEnoughSpaceItems { get; set; }
+        /// <summary>Чем занята память, МБ. Other — всё, что не наше: система, другие приложения и их обновления.</summary>
+        public long? StorageTotalMb { get; set; }
+        public long? StorageVideoMb { get; set; }
+        public long? StorageMusicMb { get; set; }
+        public long? StorageAdsMb { get; set; }
+        public long? StorageLeftoversMb { get; set; }
+        public long? StorageOtherMb { get; set; }
         public int? CpuTempC { get; set; }
         public int? VolumePercent { get; set; }
         public bool? SystemMuted { get; set; }

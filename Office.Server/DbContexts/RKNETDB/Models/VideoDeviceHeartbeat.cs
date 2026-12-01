@@ -97,6 +97,13 @@ namespace Office.Server.DbContexts.RKNETDB.Models
         /// <summary>Сколько файлов приставка не скачала из-за нехватки места (держит запас 400 МБ).</summary>
         public int? NotEnoughSpaceItems { get; set; }
 
+        /// <summary>Чем занята память, МБ: размер раздела, ролики, музыка, реклама, остатки старых версий приложения.</summary>
+        public long? StorageTotalMb { get; set; }
+        public long? StorageVideoMb { get; set; }
+        public long? StorageMusicMb { get; set; }
+        public long? StorageAdsMb { get; set; }
+        public long? StorageLeftoversMb { get; set; }
+
         public int? CpuTempC { get; set; }
 
         /// <summary>Последний обрыв связи, о котором приставка рассказала после восстановления: когда закончился…</summary>

@@ -187,6 +187,25 @@ describe("оперативная память", () => {
   });
 });
 
+describe("чем занята память", () => {
+  const base = { status: "playing", lastSeenUtc: "2026-11-23T12:00:00Z", problems: [], muted: false, itemsReady: 1, itemsTotal: 1, mode: "music", freeSpaceMb: 116 } as DevicePresence;
+  const fact = (p: DevicePresence) => diagnosticFacts(p).find((f) => f.label === "Чем занята память");
+
+  it("крупное первым, пустое не показываем, ненужное помечаем", () => {
+    const f = fact({ ...base, storageTotalMb: 3158, storageMusicMb: 1880, storageVideoMb: 60, storageAdsMb: 2, storageLeftoversMb: 0, storageOtherMb: 1100 });
+    expect(f?.value).toBe("музыка 1,8 ГБ · система и другие приложения 1,1 ГБ · видео (для музыки не нужно) 60 МБ · реклама 2 МБ (всего 3,1 ГБ)");
+    expect(f?.tone).toBe("warning");
+  });
+
+  it("без лишнего — без предупреждения", () => {
+    expect(fact({ ...base, storageTotalMb: 3158, storageMusicMb: 1880, storageOtherMb: 1100 })?.tone).toBeUndefined();
+  });
+
+  it("старые сборки разбивку не присылают", () => {
+    expect(fact(base)).toBeUndefined();
+  });
+});
+
 describe("уровни проблем", () => {
   const base = { status: "problem", lastSeenUtc: "2026-11-16T12:00:00Z", muted: false, itemsReady: 1, itemsTotal: 1 } as DevicePresence;
 
