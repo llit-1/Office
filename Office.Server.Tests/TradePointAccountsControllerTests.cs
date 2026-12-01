@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Office.Server.Controllers;
@@ -16,7 +15,7 @@ namespace Office.Server.Tests;
 public class TradePointAccountsControllerTests
 {
     private sealed class Controller(RKNETDBContext db, Func<IReadOnlyList<TradePointDirectoryAccount>> directory)
-        : TradePointAccountsController(db, new MemoryCache(new MemoryCacheOptions()), new ConfigurationBuilder().Build(),
+        : TradePointAccountsController(db, new ConfigurationBuilder().Build(),
             NullLogger<TradePointAccountsController>.Instance)
     {
         protected override IReadOnlyList<TradePointDirectoryAccount> LoadDirectoryAccounts() => directory();
@@ -63,6 +62,20 @@ public class TradePointAccountsControllerTests
         var issue = Assert.Single(result);
         Assert.Equal(1, issue.UserId);
         Assert.Equal("должность «собственная пекарня» вместо «Пекарня»", Assert.Single(issue.Issues));
+    }
+
+    [Fact]
+    public async Task FixInAdIsSeenOnTheNextRequest()
+    {
+        using var db = Db(new OfficeUser { Id = 1, Login = "LL-Torzhkovskaya1" });
+        var position = "собственная пекарня";
+        // the directory is read on every request: no cache keeps the old value
+        IReadOnlyList<TradePointDirectoryAccount> Directory() => [new("ll-torzhkovskaya1", "Розница", "Торжковская д.1", null, position)];
+
+        Assert.Single((await new Controller(db, Directory).GetIssues(CancellationToken.None)).Value!);
+
+        position = "Пекарня";
+        Assert.Empty((await new Controller(db, Directory).GetIssues(CancellationToken.None)).Value!);
     }
 
     [Fact]

@@ -3,31 +3,26 @@ using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Office.Server.DbContexts.RKNETDB;
 
 namespace Office.Server.Controllers;
 
 /// <summary>
 /// Учётки точек, оформленные в AD не по формату: Фамилия «Розница», Имя — название ТТ, без отчества,
-/// Должность «Пекарня». Учётка точки — та, что лежит в OU розницы. Проверяются значения AD, а не базы:
-/// править их нужно в AD, а в базу они попадают только при входе.
+/// Должность «Пекарня». Учётка точки — та, что лежит в OU розницы. Проверяются значения AD, а не базы,
+/// и без кеша: после правки в AD точка у имени пропадает при следующем открытии страницы.
 /// </summary>
 [Route("api/User/tradepoint-format")]
 [ApiController]
 [Authorize(Roles = "Users")]
 public class TradePointAccountsController(
     RKNETDBContext db,
-    IMemoryCache cache,
     IConfiguration configuration,
     ILogger<TradePointAccountsController> logger) : ControllerBase
 {
     public const string Surname = "Розница";
     public const string Position = "Пекарня";
     private const string DefaultOrganizationalUnit = "OU=Roznitsa,OU=LL,DC=shzhleb,DC=ru";
-    private const string CacheKey = "tradepoint-accounts";
-    // AD is not asked on every page open; a fix made there shows up here within this time.
-    private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(10);
 
     [HttpGet]
     public async Task<ActionResult<List<TradePointFormatIssueDto>>> GetIssues(CancellationToken cancellationToken)
@@ -35,11 +30,8 @@ public class TradePointAccountsController(
         IReadOnlyList<TradePointDirectoryAccount> accounts;
         try
         {
-            accounts = (await cache.GetOrCreateAsync(CacheKey, entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = CacheLifetime;
-                return Task.FromResult(LoadDirectoryAccounts());
-            }))!;
+            // one search over the retail OU (~100 accounts, under a second), separate from the table request
+            accounts = LoadDirectoryAccounts();
         }
         catch (Exception exception) when (exception is COMException or InvalidOperationException)
         {
