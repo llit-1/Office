@@ -42,7 +42,9 @@ it("роль сотрудников и структуры не видит спр
   expect(screen.getByText("Структура")).toBeInTheDocument();
   expect(screen.queryByText("Справочники")).not.toBeInTheDocument();
   expect(screen.queryByText("СКУД")).not.toBeInTheDocument();
-  expect(vi.mocked(api.get).mock.calls.map(([url]) => url)).toEqual(["/PersonalityFactory/persons"]);
+  // пресеты таблицы есть у каждого пользователя, сверяются только данные разделов
+  const sectionRequests = vi.mocked(api.get).mock.calls.map(([url]) => url).filter((url) => url !== "/TablePresets");
+  expect(sectionRequests).toEqual(["/PersonalityFactory/persons"]);
 });
 
 it("полная роль видит все вкладки", async () => {

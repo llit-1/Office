@@ -17,6 +17,7 @@ import Checkbox from "../Checkbox/Checkbox";
 import Button from "../Button/Button";
 import LoadingSpinner from "../LoadingSpinner/LoadingSpinner";
 import { getReactNodeText, highlightMatches, highlightNode, includesNormalized, matchesSearch, normalizeSearchText } from "./searchUtils";
+import { fetchTablePresets, saveTablePresets } from "./tablePresets.api";
 import styles from "./GenericTable.module.css";
 
 export interface WithId {
@@ -99,6 +100,12 @@ interface PersistedTablePresets {
 
 interface TablePresetStore extends PersistedTablePresets {
   storageKey: string;
+  /** Изменён пользователем и ещё не отправлен на сервер. */
+  dirty: boolean;
+}
+
+function emptyPresetStore(storageKey: string): TablePresetStore {
+  return { storageKey, activePresetId: null, presets: [], dirty: false };
 }
 
 interface PopupPosition {
@@ -155,12 +162,11 @@ function isRowDensity(value: unknown): value is RowDensity {
   return value === "compact" || value === "normal" || value === "comfortable";
 }
 
-function readTablePresets(storageKey: string): PersistedTablePresets {
+function parseTablePresets(value: unknown): PersistedTablePresets {
   try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return { activePresetId: null, presets: [] };
+    if (!value || typeof value !== "object") return { activePresetId: null, presets: [] };
 
-    const parsed = JSON.parse(raw) as Partial<PersistedTablePresets>;
+    const parsed = value as Partial<PersistedTablePresets>;
     const presets = Array.isArray(parsed.presets)
       ? parsed.presets.flatMap((candidate): TablePreset[] => {
           if (!candidate || typeof candidate !== "object") return [];
@@ -198,6 +204,16 @@ function readTablePresets(storageKey: string): PersistedTablePresets {
         : null;
 
     return { activePresetId, presets };
+  } catch {
+    return { activePresetId: null, presets: [] };
+  }
+}
+
+// Раньше пресеты жили только в браузере: такие при первой загрузке переносятся на сервер.
+function readLocalTablePresets(storageKey: string): PersistedTablePresets {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    return parseTablePresets(raw ? JSON.parse(raw) : null);
   } catch {
     return { activePresetId: null, presets: [] };
   }
@@ -346,10 +362,8 @@ function GenericTable<T extends WithId>({
   const persistedStateKey = `genericTable:${tableStateKey ?? location.pathname}:${viewportBucket}`;
   const presetsStorageKey = `${persistedStateKey}:presets`;
   const persistedState = useMemo(() => readPersistedState(persistedStateKey), [persistedStateKey]);
-  const [presetStore, setPresetStore] = useState<TablePresetStore>(() => ({
-    storageKey: presetsStorageKey,
-    ...readTablePresets(presetsStorageKey),
-  }));
+  const [presetStore, setPresetStore] = useState<TablePresetStore>(() => emptyPresetStore(presetsStorageKey));
+  const presetSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const columnsWithId = useMemo(
     () =>
@@ -449,22 +463,55 @@ function GenericTable<T extends WithId>({
   const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
-    setPresetStore({
-      storageKey: presetsStorageKey,
-      ...readTablePresets(presetsStorageKey),
-    });
+    let cancelled = false;
+    setPresetStore(emptyPresetStore(presetsStorageKey));
     setIsPresetEditorOpen(false);
     setNewPresetName("");
+
+    const load = async () => {
+      const local = readLocalTablePresets(presetsStorageKey);
+      let loaded = local;
+      let migrate = false;
+      try {
+        const server = await fetchTablePresets(presetsStorageKey);
+        if (server === null) migrate = local.presets.length > 0;
+        else loaded = parseTablePresets(server);
+      } catch {
+        // сервер недоступен: показываем то, что осталось в браузере
+      }
+      if (cancelled) return;
+      // пока шла загрузка, пользователь мог уже поменять пресеты: его правка важнее
+      setPresetStore((current) =>
+        current.storageKey !== presetsStorageKey || current.dirty
+          ? current
+          : { storageKey: presetsStorageKey, ...loaded, dirty: migrate },
+      );
+    };
+    void load();
+
+    return () => {
+      cancelled = true;
+    };
   }, [presetsStorageKey]);
 
   useEffect(() => {
-    if (presetStore.storageKey !== presetsStorageKey) return;
+    if (!presetStore.dirty || presetStore.storageKey !== presetsStorageKey) return;
 
+    const key = presetsStorageKey;
     const payload: PersistedTablePresets = {
       activePresetId: presetStore.activePresetId,
       presets: presetStore.presets,
     };
-    localStorage.setItem(presetsStorageKey, JSON.stringify(payload));
+    // сохранения идут по очереди, чтобы старое не перезаписало новое
+    presetSaveQueueRef.current = presetSaveQueueRef.current.then(async () => {
+      try {
+        await saveTablePresets(key, payload);
+        localStorage.removeItem(key);
+      } catch {
+        // пресеты остаются в памяти и уйдут на сервер со следующим изменением
+      }
+    });
+    setPresetStore((current) => (current === presetStore ? { ...current, dirty: false } : current));
   }, [presetStore, presetsStorageKey]);
 
   useEffect(() => {
@@ -1004,7 +1051,7 @@ function GenericTable<T extends WithId>({
     setVisibleColumnMode("default");
     setVisibleColumnIds(defaultVisible);
     setRowDensity(DEFAULT_ROW_DENSITY);
-    setPresetStore((current) => ({ ...current, activePresetId: null }));
+    setPresetStore((current) => (current.activePresetId === null ? current : { ...current, dirty: true, activePresetId: null }));
     setIsPresetEditorOpen(false);
     setNewPresetName("");
   };
@@ -1026,7 +1073,7 @@ function GenericTable<T extends WithId>({
     setRowDensity(preset.state.rowDensity);
     setSortColumnId(nextSortColumnId);
     setSortOrder(preset.state.sortOrder);
-    setPresetStore((current) => ({ ...current, activePresetId: preset.id }));
+    setPresetStore((current) => ({ ...current, dirty: true, activePresetId: preset.id }));
     setIsPresetEditorOpen(false);
     setNewPresetName("");
   };
@@ -1054,6 +1101,7 @@ function GenericTable<T extends WithId>({
 
     setPresetStore((current) => ({
       ...current,
+      dirty: true,
       activePresetId: preset.id,
       presets: [...current.presets, preset],
     }));
@@ -1067,6 +1115,7 @@ function GenericTable<T extends WithId>({
 
     setPresetStore((current) => ({
       ...current,
+      dirty: true,
       presets: current.presets.map((preset) =>
         preset.id === activePreset.id ? { ...preset, state: nextState } : preset,
       ),
@@ -1078,6 +1127,7 @@ function GenericTable<T extends WithId>({
 
     setPresetStore((current) => ({
       ...current,
+      dirty: true,
       activePresetId: null,
       presets: current.presets.filter(({ id }) => id !== activePreset.id),
     }));

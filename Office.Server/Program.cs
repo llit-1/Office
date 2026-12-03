@@ -150,6 +150,7 @@ builder.Services.AddSingleton<ClientInfoParser>();
 builder.Services.AddScoped<KnowledgeLibrarySchemaInitializer>();
 builder.Services.AddScoped<Office.Server.Locations.LocationSchemaInitializer>();
 builder.Services.AddScoped<Office.Server.VideoDevices.VideoDeviceHeartbeatSchemaInitializer>();
+builder.Services.AddScoped<Office.Server.TablePresets.TablePresetSchemaInitializer>();
 builder.Services.AddScoped<DeliveryCashRoleInitializer>();
 builder.Services.AddScoped<StockRoleInitializer>();
 builder.Services.AddScoped<Office.Server.Calculator.CalculatorRoleInitializer>();
@@ -308,6 +309,16 @@ try
 catch (Exception ex)
 {
     app.Logger.LogError(ex, "Video device heartbeat table initialization failed.");
+}
+
+try
+{
+    await using var tablePresetScope = app.Services.CreateAsyncScope();
+    await tablePresetScope.ServiceProvider.GetRequiredService<Office.Server.TablePresets.TablePresetSchemaInitializer>().InitializeAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Table presets table initialization failed.");
 }
 
 try

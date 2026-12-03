@@ -240,6 +240,7 @@ namespace Office.Server.DbContexts.RKNETDB
             base.OnModelCreating(modelBuilder);
         }
         public DbSet<DbContexts.RKNETDB.Models.OfficeUser> OfficeUser { get; set; }//пользователь
+        public DbSet<DbContexts.RKNETDB.Models.OfficeTablePreset> OfficeTablePresets { get; set; } // пресеты таблиц пользователей
         public DbSet<DbContexts.RKNETDB.Models.FactoryNXBuffer> FactoryNXBuffer { get; set; } //Логи NX Завод
         public DbSet<DbContexts.RKNETDB.Models.FactoryPerson> FactoryPerson { get; set; } //Сотрудники Завод
         public DbSet<DbContexts.RKNETDB.Models.Personality> Personalities { get; set; } //Сотрудники Завод

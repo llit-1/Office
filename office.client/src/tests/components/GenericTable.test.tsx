@@ -14,6 +14,25 @@ vi.mock("write-excel-file/browser", () => ({
   default: excelMocks.writeXlsxFile,
 }));
 
+// Сервер пресетов: хранит то, что прислали, по ключу таблицы.
+const presetsServer = vi.hoisted(() => {
+  const stored = new Map<string, unknown>();
+  const get = vi.fn(async (_url: string, config?: { params?: { key?: string } }) => ({
+    presets: stored.get(config?.params?.key ?? "") ?? null,
+  }));
+  const put = vi.fn(async (_url: string, body: { key: string; presets: unknown }) => {
+    stored.set(body.key, body.presets);
+  });
+  return { stored, get, put };
+});
+
+vi.mock("../../Services/api", () => ({
+  get: presetsServer.get,
+  put: presetsServer.put,
+}));
+
+const PRESETS_KEY = "genericTable:generic-table-test:desktop:presets";
+
 interface PersonRow {
   id: number;
   lastName: string;
@@ -65,6 +84,7 @@ describe("GenericTable", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    presetsServer.stored.clear();
     setViewport(1280);
   });
 
@@ -176,18 +196,55 @@ describe("GenericTable", () => {
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Пресет настроек таблицы" }), "Краткий");
 
-    const storedPresets = JSON.parse(
-      localStorage.getItem("genericTable:generic-table-test:desktop:presets") ?? "{}",
+    await waitFor(() =>
+      expect(presetsServer.stored.get(PRESETS_KEY)).toMatchObject({ presets: [{ name: "Краткий" }, { name: "Рабочий" }] }),
     );
-    expect(storedPresets.presets).toHaveLength(2);
+    const storedPresets = presetsServer.stored.get(PRESETS_KEY) as { presets: Array<{ state: object }> };
     expect(storedPresets.presets[0].state).not.toHaveProperty("filters");
+    expect(localStorage.getItem(PRESETS_KEY)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Готово" }));
     firstRender.unmount();
+    // другой браузер: локальное состояние таблицы потеряно, пресеты остались на сервере
+    localStorage.clear();
     renderTable();
 
-    expect(screen.queryByRole("columnheader", { name: /First name/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: /Middle name/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Настройка колонок" }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Пресет настроек таблицы" }), "Рабочий");
+
+    expect(screen.queryByRole("columnheader", { name: /Middle name/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /First name/ })).toBeInTheDocument();
+  });
+
+  it("moves presets kept only in the browser to the server", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      PRESETS_KEY,
+      JSON.stringify({
+        activePresetId: null,
+        presets: [{
+          id: "old",
+          name: "Старый",
+          state: {
+            sortColumnId: null,
+            sortOrder: "asc",
+            orderedColumnIds: ["lastName", "firstName", "middleName", "role", "city"],
+            visibleColumnIds: ["lastName"],
+            visibleColumnMode: "custom",
+            rowDensity: "normal",
+          },
+        }],
+      }),
+    );
+
+    renderTable();
+
+    await waitFor(() => expect(presetsServer.stored.get(PRESETS_KEY)).toMatchObject({ presets: [{ name: "Старый" }] }));
+    await waitFor(() => expect(localStorage.getItem(PRESETS_KEY)).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Настройка колонок" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Пресет настроек таблицы" }), "Старый");
+    expect(screen.getAllByRole("columnheader")).toHaveLength(1);
   });
 
   it("exports only filtered rows and visible columns to an xlsx file", async () => {
