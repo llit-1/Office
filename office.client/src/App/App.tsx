@@ -8,6 +8,7 @@ import useUserDataPolling from "../Hooks/useUserDataPolling";
 import { navigateWithPreloadedRoute } from "./routes";
 import ImpersonationBanner from "../Components/ImpersonationBanner/ImpersonationBanner";
 import Snowfall from "../Components/Snowfall/Snowfall";
+import Footer from "../Components/Footer/Footer";
 import "./App.css";
 
 let notificationAudioContext: AudioContext | null = null;
@@ -200,7 +201,7 @@ function App() {
             </div>
           </div>
 
-          <footer className="main_footer">{import.meta.env.VITE_VERSION}</footer>
+          <Footer />
         </div>
       </main>
     </>
