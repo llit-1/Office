@@ -971,6 +971,25 @@ public sealed class VideoDevicesTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ReplaceVideo_ChangesOnlyDevicesPlayingThatSingleVideo()
+    {
+        File.WriteAllText(Path.Combine(_root, "Старое.mp4"), "video");
+        var db = CreateDb();
+        db.VideoDevices.AddRange(
+            new VideoDevice { Guid = Guid.NewGuid(), Ip = "10.0.0.1:8080", VideoList = "[Старое.mp4]" },
+            new VideoDevice { Guid = Guid.NewGuid(), Ip = "10.0.0.2:8080", VideoList = "[Старое.mp4,Другое.mp4]" },
+            new VideoDevice { Guid = Guid.NewGuid(), Ip = "10.0.0.3:8080", VideoList = "[]" });
+        await db.SaveChangesAsync();
+
+        var result = await CreateAdmin(db).ReplaceVideoInDevices(
+            new VideoDevicesController.ReplaceVideoRequest { FromVideo = "Старое.mp4", ToVideo = "Новое видео.mp4" });
+
+        Assert.IsType<OkObjectResult>(result);
+        var lists = await db.VideoDevices.OrderBy(x => x.Ip).Select(x => x.VideoList).ToListAsync();
+        Assert.Equal(["[Новое видео.mp4]", "[Старое.mp4,Другое.mp4]", "[]"], lists);
+    }
+
     // ---------- helpers ----------
 
     private static RKNETDBContext CreateDb() =>

@@ -952,7 +952,10 @@ const VideoDevices = () => {
             onFiltersChange={setFilters}
             onSortModeChange={setSortMode}
             onAddDevice={() => openDeviceModal()}
-            onReplaceVideo={() => setReplaceModalOpen(true)}
+            onReplaceVideo={() => {
+              setReplaceModalOpen(true);
+              void loadVideos();
+            }}
             onBulkUpdate={openBulkUpdateModal}
           />
 
@@ -1020,6 +1023,7 @@ const VideoDevices = () => {
       <ReplaceVideoModal
         isOpen={replaceModalOpen}
         usedVideoNames={usedVideoNames}
+        libraryVideoNames={videos.map((video) => video.name)}
         replaceFromVideo={replaceFromVideo}
         replaceToVideo={replaceToVideo}
         onReplaceFromVideoChange={setReplaceFromVideo}

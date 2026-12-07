@@ -6,6 +6,8 @@ import styles from "../VideoDevices.module.css";
 type ReplaceVideoModalProps = {
   isOpen: boolean;
   usedVideoNames: string[];
+  /** Все видео библиотеки: заменить можно и на то, что ещё не стоит ни на одной приставке. */
+  libraryVideoNames: string[];
   replaceFromVideo: string;
   replaceToVideo: string;
   onReplaceFromVideoChange: (value: string) => void;
@@ -17,6 +19,7 @@ type ReplaceVideoModalProps = {
 export default function ReplaceVideoModal({
   isOpen,
   usedVideoNames,
+  libraryVideoNames,
   replaceFromVideo,
   replaceToVideo,
   onReplaceFromVideoChange,
@@ -24,24 +27,27 @@ export default function ReplaceVideoModal({
   onClose,
   onReplace,
 }: ReplaceVideoModalProps) {
-  const videoOptions = usedVideoNames.map((name) => ({ value: name, label: name }));
+  const usedOptions = usedVideoNames.map((name) => ({ value: name, label: name }));
+  const libraryOptions = libraryVideoNames.map((name) => ({ value: name, label: name }));
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Замена видео" panelClassName={styles.replaceModalPanel}>
       <div className={styles.form}>
         <Select
           label="Что заменить"
+          name="replaceFrom"
           search
           value={replaceFromVideo}
-          options={videoOptions}
+          options={usedOptions}
           placeholder="Выберите видео"
           onChange={(event) => onReplaceFromVideoChange(event.target.value)}
         />
         <Select
           label="На что заменить"
+          name="replaceTo"
           search
           value={replaceToVideo}
-          options={videoOptions}
+          options={libraryOptions}
           placeholder="Выберите видео"
           onChange={(event) => onReplaceToVideoChange(event.target.value)}
         />

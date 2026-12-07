@@ -274,9 +274,11 @@ namespace Office.Server.Controllers
 
             var fromValue = $"[{request.FromVideo.Trim()}]";
             var toValue = $"[{request.ToVideo.Trim()}]";
-            var devices = await _context.VideoDevices
+            // VideoList в базе типа text: SQL Server не сравнивает его через «=», поэтому сравнение в памяти.
+            // Приставок несколько сотен, читать их целиком дёшево.
+            var devices = (await _context.VideoDevices.ToListAsync())
                 .Where(x => x.VideoList == fromValue)
-                .ToListAsync();
+                .ToList();
 
             foreach (var device in devices)
             {
