@@ -60,8 +60,9 @@ export function formatKnowledgeFileSize(bytes: number) {
   return `${(bytes / 1024 ** 3).toFixed(1)} ГБ`;
 }
 
+/** Время файла сервер хранит в UTC, но из базы оно приходит без зоны: без «Z» браузер принял бы его за местное. */
 export function formatKnowledgeDate(value: string) {
-  const date = new Date(value);
+  const date = new Date(/(?:[zZ]|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
 }

@@ -148,7 +148,7 @@ public class ReportsController(
             // Показываем только файлы из корня папки: вложенные папки в разделе не открываются.
             var files = new DirectoryInfo(root).EnumerateFiles()
                 .Where(file => IsVisible(file) && KnowledgeLibraryFilePolicy.IsAllowedFile(file.Name))
-                .Select(file => new ReportFileEntryDto(file.Name, file.Name, file.Extension.ToLowerInvariant(), file.Length, file.LastWriteTime))
+                .Select(file => new ReportFileEntryDto(file.Name, file.Name, file.Extension.ToLowerInvariant(), file.Length, TimeZoneInfo.ConvertTimeFromUtc(file.LastWriteTimeUtc, MoscowTimeZone)))
                 .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
 

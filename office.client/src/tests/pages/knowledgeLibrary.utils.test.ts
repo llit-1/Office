@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatKnowledgeDate,
   formatKnowledgeFileSize,
   getKnowledgeBackPath,
   getKnowledgeBreadcrumbs,
@@ -60,5 +61,16 @@ describe("knowledgeLibrary utils", () => {
   it("formats large office and video files", () => {
     expect(formatKnowledgeFileSize(2048)).toBe("2 КБ");
     expect(formatKnowledgeFileSize(10 * 1024 * 1024)).toBe("10.0 МБ");
+  });
+});
+
+describe("formatKnowledgeDate", () => {
+  it("reads the file time from the server as UTC and shows the Moscow day", () => {
+    process.env.TZ = "Europe/Moscow";
+
+    // 22:30 UTC 2 декабря — это 01:30 по Москве 3 декабря; сервер отдаёт время из базы без зоны
+    expect(formatKnowledgeDate("2026-12-02T22:30:00")).toBe("03.12.2026");
+    expect(formatKnowledgeDate("2026-12-02T22:30:00Z")).toBe("03.12.2026");
+    expect(formatKnowledgeDate("2026-12-03T01:30:00+03:00")).toBe("03.12.2026");
   });
 });
