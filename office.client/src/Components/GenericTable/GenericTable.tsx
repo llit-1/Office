@@ -17,6 +17,7 @@ import Checkbox from "../Checkbox/Checkbox";
 import Button from "../Button/Button";
 import LoadingSpinner from "../LoadingSpinner/LoadingSpinner";
 import { getReactNodeText, highlightMatches, highlightNode, includesNormalized, matchesSearch, normalizeSearchText } from "./searchUtils";
+import { toExcelDate } from "../../Services/excelDate";
 import { fetchTablePresets, saveTablePresets } from "./tablePresets.api";
 import styles from "./GenericTable.module.css";
 
@@ -1235,7 +1236,7 @@ function GenericTable<T extends WithId>({
                   : String;
 
           return {
-            value,
+            value: value instanceof Date ? toExcelDate(value) : value,
             type,
             format: value instanceof Date ? "dd.mm.yyyy" : undefined,
             backgroundColor: rowIndex % 2 === 1 ? alternateRowColor : surfaceColor,
@@ -1261,7 +1262,8 @@ function GenericTable<T extends WithId>({
         pathParts[pathParts.length - 1] ??
         "table";
       const baseFileName = sanitizeExportFileName(exportFileName ?? fallbackName);
-      const dateSuffix = new Date().toISOString().slice(0, 10);
+      const today = new Date();
+      const dateSuffix = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
       const [
         { default: writeXlsxFile },
         {

@@ -1,4 +1,5 @@
 import type { Cell, SheetData } from "write-excel-file/browser";
+import { toExcelDate } from "../../Services/excelDate";
 import type { ReportCellValue, ReportColumnType, ReportTable } from "./reports.types";
 
 const INVALID_FILE_NAME = /[\\/:*?"<>|]+/g;
@@ -25,7 +26,7 @@ function toCell(value: ReportCellValue | undefined, type: ReportColumnType, bord
 
   if (type === "datetime" && typeof value === "string") {
     const date = toDate(value);
-    if (date) return { ...base, value: date, type: Date, format: "dd.mm.yyyy hh:mm" };
+    if (date) return { ...base, value: toExcelDate(date), type: Date, format: "dd.mm.yyyy hh:mm" };
   }
 
   return { ...base, value: String(value), type: String };
