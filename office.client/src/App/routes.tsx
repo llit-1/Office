@@ -3,6 +3,7 @@ import { Route, matchPath, type NavigateFunction, type NavigateOptions } from "r
 import RequireRole from "./RequireRole";
 import { deliveryRoles, deliveryMenuRoles, deliveryRequestRoles, cashRoles, cashQuickRoles, cashUpdateRoles, cashSectionRoles } from "../Pages/DeliveryMenu/sectionRoles";
 import { reportRoles } from "../Pages/Reports/reportRoles";
+import { STUDY_MENU_EDITOR_ROLE, STUDY_MENU_PUBLIC_PATH } from "../Pages/StudyMenu/studyMenuRoles";
 import Login from "../Pages/Login/Login";
 import Main from "../Pages/Main/Main";
 
@@ -138,6 +139,8 @@ export const protectedRoutes: AppRouteConfig[] = [
   { path: "/Salary", page: "Salary/SalaryPage", role: "Salary" },
   { path: "/Salary/Settings", page: "Salary/SalarySettingsPage", role: "Salary" },
   { path: "/KnowledgeLibrary", page: "KnowledgeLibrary/KnowledgeLibrary", role: ["KnowledgeLibrary_*", "KnowledgeLibraryAdmin"] },
+  { path: "/StudyMenu", page: "StudyMenu/StudyMenu" },
+  { path: "/StudyMenu/Edit", page: "StudyMenu/StudyMenuEditor", role: STUDY_MENU_EDITOR_ROLE },
   { path: "Notifications", page: "Notifications/Notifications" },
   { path: "*", page: "NotFound/NotFound" },
 ];
@@ -145,6 +148,18 @@ export const protectedRoutes: AppRouteConfig[] = [
 export const publicRoutes: AppRouteConfig[] = [
   { path: "/Login", page: "Login/Login" },
 ];
+
+/**
+ * Страницы, которые открываются без входа и без проверки сессии: на них не перекидывает на /Login,
+ * и они не ждут восстановления сессии. Сейчас это только учебное меню для QR-кодов на точках.
+ */
+export const anonymousRoutes: AppRouteConfig[] = [
+  { path: STUDY_MENU_PUBLIC_PATH, page: "StudyMenu/StudyMenuPublic" },
+];
+
+export function isAnonymousPath(pathname: string) {
+  return anonymousRoutes.some((route) => Boolean(matchPath({ path: route.path, end: true }, pathname)));
+}
 
 interface ResolvedRouteConfig extends AppRouteConfig {
   fullPath: string;
@@ -172,7 +187,7 @@ function flattenRoutes(routes: AppRouteConfig[], parentPath = ""): ResolvedRoute
   });
 }
 
-const resolvedRoutes = flattenRoutes([...protectedRoutes, ...publicRoutes]).sort(
+const resolvedRoutes = flattenRoutes([...protectedRoutes, ...publicRoutes, ...anonymousRoutes]).sort(
   (left, right) => right.fullPath.length - left.fullPath.length,
 );
 

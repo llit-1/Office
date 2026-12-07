@@ -148,6 +148,10 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddScoped<AuthTokenService>();
 builder.Services.AddSingleton<ClientInfoParser>();
 builder.Services.AddScoped<KnowledgeLibrarySchemaInitializer>();
+builder.Services.AddScoped<Office.Server.StudyMenu.StudyMenuSchemaInitializer>();
+builder.Services.AddScoped<Office.Server.StudyMenu.TildaStudyMenuImporter>();
+builder.Services.AddSingleton<Office.Server.StudyMenu.StudyMenuPublicCache>();
+builder.Services.AddHttpClient(Office.Server.StudyMenu.TildaStudyMenuImporter.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<Office.Server.Locations.LocationSchemaInitializer>();
 builder.Services.AddScoped<Office.Server.VideoDevices.VideoDeviceHeartbeatSchemaInitializer>();
 builder.Services.AddScoped<Office.Server.TablePresets.TablePresetSchemaInitializer>();
@@ -339,6 +343,16 @@ try
 catch (Exception ex)
 {
     app.Logger.LogError(ex, "Knowledge library schema initialization failed. The rest of Office will continue to start.");
+}
+
+try
+{
+    await using var studyMenuScope = app.Services.CreateAsyncScope();
+    await studyMenuScope.ServiceProvider.GetRequiredService<Office.Server.StudyMenu.StudyMenuSchemaInitializer>().InitializeAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Study menu schema initialization failed. The rest of Office will continue to start.");
 }
 
 app.UseCors("AllowConfiguredOrigins");

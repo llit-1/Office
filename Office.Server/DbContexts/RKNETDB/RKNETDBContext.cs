@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Office.Server.DbContexts.RKNETDB.Models;
 
 namespace Office.Server.DbContexts.RKNETDB
@@ -176,6 +176,19 @@ namespace Office.Server.DbContexts.RKNETDB
                 .HasForeignKey(x => x.SectionId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            modelBuilder.Entity<OfficeStudyMenuItemCategory>()
+                .HasKey(x => new { x.ItemId, x.CategoryId });
+            modelBuilder.Entity<OfficeStudyMenuItemCategory>()
+                .HasOne(x => x.Item)
+                .WithMany(x => x.Categories)
+                .HasForeignKey(x => x.ItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<OfficeStudyMenuImage>()
+                .HasOne(x => x.Item)
+                .WithOne(x => x.Image)
+                .HasForeignKey<OfficeStudyMenuImage>(x => x.ItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             // ===== OfficeOrder* =====
             // В БД внешние ключи заказов без каскада (ON DELETE NO ACTION).
             modelBuilder.Entity<OfficeOrderLocationRule>()
@@ -294,6 +307,10 @@ namespace Office.Server.DbContexts.RKNETDB
         public DbSet<OfficeKnowledgeFavorite> OfficeKnowledgeFavorites { get; set; }
         public DbSet<OfficeKnowledgeHistory> OfficeKnowledgeHistory { get; set; }
         public DbSet<OfficeKnowledgeIndexError> OfficeKnowledgeIndexErrors { get; set; }
+        public DbSet<OfficeStudyMenuCategory> OfficeStudyMenuCategories { get; set; }
+        public DbSet<OfficeStudyMenuItem> OfficeStudyMenuItems { get; set; }
+        public DbSet<OfficeStudyMenuItemCategory> OfficeStudyMenuItemCategories { get; set; }
+        public DbSet<OfficeStudyMenuImage> OfficeStudyMenuImages { get; set; }
         public DbSet<OfficeReportSetting> OfficeReportSettings { get; set; } // ссылки раздела «Отчёты»
         public DbSet<SaleObject> SaleObjects { get; set; } // позиции чеков R-Keeper
         public DbSet<SaleObjectAgregator> SaleObjectsAgregators { get; set; } // позиции заказов агрегаторов

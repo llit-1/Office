@@ -1,0 +1,478 @@
+/* Панель с поиском стоит на месте, прокручивается только сетка позиций. */
+.page {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.toolbar,
+.info,
+.formError {
+  flex: 0 0 auto;
+}
+
+.toolbar {
+  padding-top: var(--space-3);
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.toolbar > label {
+  flex: 1 1 260px;
+}
+
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.info,
+.formError,
+.fieldError {
+  margin: 0;
+  font-size: var(--font-size-compact);
+}
+
+.info {
+  color: var(--color-success-text);
+}
+
+.formError,
+.fieldError {
+  color: var(--color-danger-on-surface);
+}
+
+.formError {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-danger-surface);
+}
+
+/* Окна */
+
+.rowActions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.iconButton {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.iconButton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.modalBody {
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.deleteButton {
+  margin-right: auto;
+  color: var(--color-danger-on-surface);
+}
+
+/*
+ * Окно позиции: сверху фото и основные поля, ниже разделы с заголовком.
+ * Разделы отделены линией, у каждого заголовок, короткая подсказка и свои действия справа.
+ */
+
+.itemForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.itemTop {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.3fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.photoColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.photoPicker {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.photoPicker:hover {
+  border-color: var(--color-primary);
+}
+
+.photoPicker img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoPicker:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Плашка поверх фото с отступом: радиус = радиус окна фото минус отступ. */
+.photoOverlay {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-overlay-on-media-soft);
+  color: var(--color-on-media);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+
+.photoPlaceholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fieldsColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field > :first-child {
+  width: 100%;
+}
+
+.visibilityRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+}
+
+.visibilityRow > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.visibilityRow small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-compact);
+}
+
+.formSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.sectionHeader > :not(:first-child) {
+  flex: 0 0 auto;
+}
+
+.sectionHeader > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--font-size-title-sm);
+  line-height: 1.2;
+  font-weight: var(--font-weight-heading);
+}
+
+.sectionHint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-compact);
+}
+
+.formSection > :last-child:not(.sectionHeader) {
+  width: 100%;
+}
+
+.formatBar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-1);
+}
+
+.formatButton {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.formatButton:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.formatButton:focus-visible,
+.iconButton:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.characteristicRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.characteristicRow > :not(button) {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Выбор категорий: строка на категорию, подкатегории справа. */
+
+.categoryPicker {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.categoryPickerRow {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.categoryPickerRow + .categoryPickerRow {
+  border-top: 1px solid var(--color-border);
+}
+
+.categoryPickerSubs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chipLabel {
+  display: inline-flex;
+  max-width: 100%;
+  cursor: pointer;
+}
+
+.chipInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.chip {
+  max-width: 100%;
+  min-height: var(--control-height-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-compact);
+  transition: background var(--duration-fast) var(--easing-standard), border-color var(--duration-fast) var(--easing-standard);
+}
+
+.chip[data-level="top"] {
+  font-size: var(--font-size-body);
+  font-weight: 700;
+}
+
+.chipLabel:hover .chip {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+}
+
+.chipInput:checked + .chip {
+  border-color: var(--color-primary-solid);
+  background: var(--color-primary-solid);
+  color: var(--color-on-primary-solid);
+}
+
+.chipInput:focus-visible + .chip {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.chipCheck {
+  width: 18px !important;
+  height: 18px !important;
+  margin-left: calc(var(--space-1) * -1);
+}
+
+/* Категории */
+
+.categoriesList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.categoryGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.categoryRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height-md);
+}
+
+.categoryTitle {
+  min-width: 0;
+}
+
+.categoryRow[data-level="top"] .categoryTitle {
+  font-weight: var(--font-weight-body-emphasis);
+}
+
+.categoryRow[data-level="sub"],
+.addCategory[data-level="sub"] {
+  padding-left: var(--space-5);
+}
+
+.categoryRename,
+.addCategory {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.categoryRename > :first-child,
+.addCategory > :first-child {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .itemTop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .photoColumn {
+    width: 100%;
+  }
+
+  .categoryPickerRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .sectionHeader {
+    align-items: flex-start;
+  }
+}

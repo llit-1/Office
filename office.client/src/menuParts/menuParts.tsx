@@ -14,6 +14,7 @@ import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import TvOutlinedIcon from "@mui/icons-material/TvOutlined";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
+import BakeryDiningOutlinedIcon from "@mui/icons-material/BakeryDiningOutlined";
 import { reportRoles } from "../Pages/Reports/reportRoles";
 
 export interface MenuPart {
@@ -123,5 +124,11 @@ export const menuParts: MenuPart[] = [
     path: "/KnowledgeLibrary",
     img: "/img/book.svg",
     requiredRole: ["KnowledgeLibrary_*", "KnowledgeLibraryAdmin"],
+  },
+  {
+    name: "Учебное меню",
+    Icon: BakeryDiningOutlinedIcon,
+    path: "/StudyMenu",
+    img: "/img/breads.svg",
   },
 ];

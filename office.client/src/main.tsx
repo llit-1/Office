@@ -13,6 +13,8 @@ import { reloadAsAnotherUser } from "./Services/sessionSwitch";
 import { warmUpFonts } from "./fontBootstrap";
 import RequireAuth from "./App/RequireAuth";
 import {
+  anonymousRoutes,
+  isAnonymousPath,
   preloadRouteForPath,
   protectedRoutes,
   publicRoutes,
@@ -46,9 +48,10 @@ function StartupChecker() {
   const initialized = useSelector((s: RootState) => s.auth.initialized);
   const [startupError, setStartupError] = useState<string | null>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
+  const isAnonymousPage = isAnonymousPath(location.pathname);
 
   useEffect(() => {
-    if (initialized) {
+    if (initialized || isAnonymousPage) {
       return;
     }
 
@@ -115,7 +118,11 @@ function StartupChecker() {
         window.clearTimeout(retryTimer);
       }
     };
-  }, [dispatch, initialized, location.pathname, navigate, retryAttempt, token]);
+  }, [dispatch, initialized, isAnonymousPage, location.pathname, navigate, retryAttempt, token]);
+
+  if (isAnonymousPage) {
+    return null;
+  }
 
   if (!startupError) {
     return initialized
@@ -171,6 +178,7 @@ function renderApplication() {
               </Route>
 
               {publicRoutes.map((route) => renderConfiguredRoute(route, withRouteSuspense))}
+              {anonymousRoutes.map((route) => renderConfiguredRoute(route, withRouteSuspense))}
             </Routes>
           </NotificationsProvider>
         </BrowserRouter>
