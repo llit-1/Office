@@ -444,6 +444,23 @@ describe("FactoryPersonEdit editor workflow", () => {
     );
   });
 
+  it("brings the pass card to the reader's six hex digits", async () => {
+    renderForm("42");
+    const card = await screen.findByLabelText(/^Номер пропуска/);
+
+    // the reader types eight digits; Russian layout and lower case are typos
+    fireEvent.change(card, { target: { value: "00ав12сф" } });
+    expect(card).toHaveValue("00FD12CA");
+
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(putMock).toHaveBeenCalledWith(
+        "/PersonalityFactory/persons",
+        expect.objectContaining({ passCardNumber: "FD12CA" }),
+      ),
+    );
+  });
+
   it("keeps edited data after a save failure and lets the user retry", async () => {
     putMock.mockRejectedValueOnce(new Error("Сохранение временно недоступно"));
     renderForm("42");

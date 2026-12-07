@@ -32,6 +32,7 @@ import Modal from "../../Components/Modal/Modal";
 import { useDispatch } from "react-redux";
 import { pathSet, visibleSet } from "../../Store/stateForBackButtonSlice";
 import { titleSet } from "../../Store/stateForPageTitleSlice";
+import { cleanPassCard, passCardToSave } from "./passCard";
 
 interface Option {
   id: number;
@@ -482,7 +483,7 @@ export default function FactoryPersonForm() {
         factoryBanks: data.factoryBanks ? Number(data.factoryBanks) : null,
         skudGroupId: data.skudGroupId ? Number(data.skudGroupId) : null,
         cardNumber: data.cardNumber ?? null,
-        passCardNumber: data.passCardNumber?.trim() || null,
+        passCardNumber: passCardToSave(data.passCardNumber),
         passportDate: data.passportDate ? data.passportDate : null,
         birthdate: data.birthdate ? data.birthdate : null,
         hostelChekin: data.hostelChekin ? data.hostelChekin : null,
@@ -623,9 +624,12 @@ export default function FactoryPersonForm() {
               />
               <Input
                 label="Номер пропуска"
-                maxLength={6}
-                placeholder="6 символов"
-                {...register("passCardNumber")}
+                maxLength={8}
+                placeholder="6 или 8 символов"
+                {...register("passCardNumber", {
+                  onChange: (event) =>
+                    setValue("passCardNumber", cleanPassCard(event.target.value)),
+                })}
                 disabled={isSecurity}
               />
             </div>

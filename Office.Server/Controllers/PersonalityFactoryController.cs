@@ -154,6 +154,7 @@ namespace Office.Server.Controllers
                 return BadRequest(new { Message = "Пользователь с таким паспортом уже зарегистрирован" });
 
             if (string.IsNullOrEmpty(person.Photo)) person.Photo = null;
+            person.PassCardNumber = FactoryPassCard.Normalize(person.PassCardNumber);
             if (person.PassCardNumber != null && person.PassCardNumber.Length != 6)
                 return BadRequest(new { Message = "Неверный код карты" });
 
@@ -235,7 +236,10 @@ namespace Office.Server.Controllers
             if (person == null) return BadRequest(new { Message = "person is null" });
             if (!_context.FactoryPerson.Any(x => x.Id == person.Id)) return BadRequest(new { Message = "invalid person id" });
             if (_context.FactoryPerson.Any(x => x.Passport == person.Passport && x.Id != person.Id)) return BadRequest(new { Message = "Паспорт уже зарегистрирован у другого человека" });
+            person.PassCardNumber = FactoryPassCard.Normalize(person.PassCardNumber);
             if (person.PassCardNumber != null && person.PassCardNumber.Length != 6) return BadRequest(new { Message = "Неверный код карты" });
+            // the card goes back to the pool when the person leaves, as on the old portal
+            if (person.DismissedDate != null) person.PassCardNumber = null;
 
             _context.Entry(person).State = EntityState.Modified;
             _context.SaveChanges();
