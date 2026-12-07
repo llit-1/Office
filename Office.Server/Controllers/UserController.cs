@@ -362,9 +362,18 @@ namespace Office.Server.Controllers
 
         // 4) Получение всех групп
         [HttpGet("groups")]
-        public async Task<ActionResult<IEnumerable<OfficeGroup>>> GetAllGroups()
+        public async Task<ActionResult<List<GroupListItemDto>>> GetAllGroups()
         {
-            return await _context.OfficeGroup.Include(x => x.OfficeRole).ToListAsync();
+            var groups = await _context.OfficeGroup.AsNoTracking().Include(x => x.OfficeRole).ToListAsync();
+            // уволенные остаются в группах, но доступа не имеют: в числе участников их нет
+            var counts = await _context.OfficeUser.AsNoTracking()
+                .Where(u => u.Actual == 1)
+                .SelectMany(u => u.OfficeGroup.Select(g => g.ID))
+                .GroupBy(id => id)
+                .Select(g => new { Id = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Id, x => x.Count);
+
+            return groups.Select(g => new GroupListItemDto(g.ID, g.Name, g.OfficeRole, counts.GetValueOrDefault(g.ID))).ToList();
         }
 
         // 5) Получение группы по Id
@@ -379,6 +388,19 @@ namespace Office.Server.Controllers
             OfficeGroupModel officeGroupModel = new OfficeGroupModel();
             officeGroupModel.OfficeGroup = group;
             officeGroupModel.OfficeRoles = _context.OfficeRole.ToList();
+            var members = await _context.OfficeUser.AsNoTracking()
+                .Where(u => u.OfficeGroup.Any(g => g.ID == id))
+                .Select(u => new { u.Id, u.Surname, u.Name, u.Patronymic, u.Position, u.Login, u.Actual })
+                .ToListAsync();
+            officeGroupModel.Members = members
+                .Select(u => new GroupMemberDto(
+                    u.Id,
+                    string.Join(" ", new[] { u.Surname, u.Name, u.Patronymic }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim())) is { Length: > 0 } fio ? fio : u.Login,
+                    u.Position,
+                    u.Actual == 1))
+                .OrderByDescending(x => x.Active)
+                .ThenBy(x => x.FullName, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
             return Ok(officeGroupModel);
         }
 
@@ -630,7 +652,13 @@ namespace Office.Server.Controllers
         {
             public OfficeGroup OfficeGroup { get; set; } = null!;
             public List<OfficeRole> OfficeRoles { get; set; } = new List<OfficeRole>();
+            /// <summary>Кому выдана группа: только для просмотра, выдаётся она в карточке пользователя.</summary>
+            public List<GroupMemberDto> Members { get; set; } = new List<GroupMemberDto>();
         }
+
+        public sealed record GroupMemberDto(int Id, string FullName, string? Position, bool Active);
+
+        public sealed record GroupListItemDto(int Id, string Name, List<OfficeRole> OfficeRole, int MemberCount);
 
         public class OfficeUserModel
         {

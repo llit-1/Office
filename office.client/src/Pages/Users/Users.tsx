@@ -96,6 +96,8 @@ function userColumns(marks: Map<number, AttentionMark[]>): Column<OfficeUser>[] 
 const groupColumns: Column<OfficeGroup>[] = [
   { label: "Название", key: "name" },
   { label: "Кол-во ролей", render: (g) => g.officeRole?.length ?? 0, sortValue: (g) => g.officeRole?.length ?? 0 },
+  // уволенные остаются в группах, но доступа не имеют: сервер их не считает
+  { label: "Участников", render: (g) => g.memberCount ?? 0, sortValue: (g) => g.memberCount ?? 0 },
 ];
 
 const roleColumns: Column<OfficeRole>[] = [

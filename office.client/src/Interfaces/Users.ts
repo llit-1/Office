@@ -10,11 +10,21 @@ export interface OfficeRole {
   exclusiveKey?: string | null;
 }
 
+/** Участник группы: кому она выдана. */
+export interface GroupMember {
+  id: number;
+  fullName: string;
+  position: string | null;
+  active: boolean;
+}
+
 export interface OfficeGroup {
   id: number;
   name: string;
   officeRole: OfficeRole[];
   officeUser: string[];
+  /** Активных пользователей с этой группой; приходит только в списке групп. */
+  memberCount?: number;
 }
 
 export interface OfficeBid {

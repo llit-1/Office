@@ -118,6 +118,30 @@ describe("Users: учётки, требующие внимания", () => {
       .toEqual(expect.arrayContaining(["1", "0"]));
   });
 
+  it("shows how many active people have each group", async () => {
+    getMock.mockImplementation(async (url: string) => {
+      if (url === "/User/Groups") return [{ id: 5, name: "Админ", officeRole: [{}], memberCount: 6 }];
+      if (url === "/User/tradepoint-format") return [];
+      if (url === "/User/attention") return noAttention;
+      return users;
+    });
+    const store = configureStore({ reducer: { backButton, pageTitle, usersTabs } });
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>
+      </Provider>,
+    );
+    await screen.findByText("Иванова Анна");
+
+    fireEvent.click(screen.getAllByText("Группы")[0]);
+
+    const row = (await screen.findByText("Админ")).closest("tr")!;
+    expect(screen.getAllByText("Участников").length).toBeGreaterThan(0);
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Админ", "1", "6"]);
+  });
+
   it("shows whether the account is active, as the last column", async () => {
     renderUsers([]);
 

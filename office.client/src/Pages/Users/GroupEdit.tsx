@@ -22,8 +22,9 @@ import {
   getFriendlyErrorMessage,
 } from "../../Services/api";
 import ConfirmModal from "../../Components/ConfirmModal/ConfirmModal";
-import type { OfficeGroup, OfficeRole } from "../../Interfaces/Users";
+import type { GroupMember, OfficeGroup, OfficeRole } from "../../Interfaces/Users";
 import RoleSectionsPicker from "./RoleSectionsPicker";
+import GroupMembers from "./GroupMembers";
 import { describeConflict, findUserConflict } from "./roleConflicts";
 
 const DEFAULTS: OfficeGroup = {
@@ -37,6 +38,7 @@ const DEFAULTS: OfficeGroup = {
 type OfficeGroupModel = {
   officeGroup: OfficeGroup;
   officeRoles: OfficeRole[]; // справочник всех ролей
+  members?: GroupMember[];
 };
 
 // Адаптер, чтобы не использовать any
@@ -76,6 +78,7 @@ export default function GroupEdit() {
 
   // Справочник ролей для выбора
   const [availableRoles, setAvailableRoles] = useState<OfficeRole[]>([]);
+  const [members, setMembers] = useState<GroupMember[]>([]);
 
   // Выбранные роли группы (из формы)
   const groupRoles = watch("officeRole");
@@ -145,6 +148,7 @@ export default function GroupEdit() {
 
         // 2) кладём справочник ролей (если бэк отдаёт вместе с группой)
         setAvailableRoles(result.data.officeRoles ?? []);
+        setMembers(result.data.members ?? []);
       } else {
         setLoadError(
           result.ok
@@ -300,6 +304,7 @@ export default function GroupEdit() {
             disabled={saving}
           />
         </section>
+        {!isCreate && <GroupMembers members={members} />}
       </AccessEditor>
       <ConfirmModal
         isOpen={confirmOpen}
