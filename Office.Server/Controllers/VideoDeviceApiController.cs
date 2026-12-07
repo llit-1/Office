@@ -178,6 +178,8 @@ public class VideoDeviceApiController(
             ? request.PortalHost!.Trim().ToLowerInvariant()
             : Truncate(Request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? Request.Host.Host, 100);
         heartbeat.HdmiConnected = request.HdmiConnected;
+        // Запоминаем, с какого сигнала зритель ничего не видит, — на карточке видно, сколько уже так
+        heartbeat.ScreenOffSinceUtc = DevicePresence.IsScreenOff(heartbeat) ? heartbeat.ScreenOffSinceUtc ?? now : null;
         heartbeat.RamFreeMb = request.RamFreeMb is >= 0 ? request.RamFreeMb : null;
         heartbeat.RamTotalMb = request.RamTotalMb is > 0 ? request.RamTotalMb : null;
         heartbeat.RamPhysicalMb = request.RamPhysicalMb is > 0 and < 1024 * 1024 ? request.RamPhysicalMb : null;

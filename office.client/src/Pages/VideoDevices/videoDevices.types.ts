@@ -9,6 +9,8 @@ export type DevicePresence = {
   /** critical — контент не доходит до зрителя (красный), warning — деградирует (жёлтый), null — в порядке / просто нет связи. */
   severity?: "critical" | "warning" | null;
   lastSeenUtc: string;
+  /** С какого сигнала зритель ничего не видит: плеер стоит или HDMI отключён; null — показывает. */
+  screenOffSinceUtc?: string | null;
   problems: string[];
   lastError?: string | null;
   appVersion?: string | null;
@@ -148,7 +150,7 @@ export type DeviceFormState = {
 export type ScopeFilter = "all" | "video" | "music" | "test";
 
 /** Состояние приставок — выбирается нажатием на плитку со счётчиком. */
-export type StatusFilter = "all" | "working" | "noSignal" | "attention" | "urgent" | "outdated";
+export type StatusFilter = "all" | "working" | "noSignal" | "attention" | "urgent" | "screenOff" | "outdated";
 
 export type FilterState = {
   scope: ScopeFilter;
@@ -184,6 +186,8 @@ export type DeviceStats = {
   attention: number;
   /** Срочные (красные): контент, скорее всего, не доходит до зрителя. */
   urgent: number;
+  /** Зритель ничего не видит больше 3 дней (плеер стоит или HDMI отключён). */
+  screenOff: number;
   needUpdate: number;
 };
 

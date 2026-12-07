@@ -51,6 +51,13 @@ const tiles: Tile[] = [
     tone: (s) => (s.urgent > 0 ? styles.attentionCard : ""),
   },
   {
+    status: "screenOff",
+    label: "Пустой экран 3+ дн",
+    value: (s) => s.screenOff,
+    hint: "Больше 3 дней ничего не показывают: стоит плеер или выключен телевизор (HDMI). Без связи — с последнего сигнала",
+    tone: (s) => (s.screenOff > 0 ? styles.warningTile : ""),
+  },
+  {
     status: "outdated",
     label: "Требуют обновления",
     value: (s) => s.needUpdate,
@@ -67,7 +74,7 @@ export default function DeviceStatsCards({
   retryDisabled,
 }: DeviceStatsCardsProps) {
   return (
-    <div className={`${dashboard.metricsGrid} ${styles.metricsGridSix}`} role="group" aria-label="Фильтр по состоянию">
+    <div className={`${dashboard.metricsGrid} ${styles.metricsGridTiles}`} role="group" aria-label="Фильтр по состоянию">
       {tiles.map((tile) => {
         const active = status === tile.status;
         return (

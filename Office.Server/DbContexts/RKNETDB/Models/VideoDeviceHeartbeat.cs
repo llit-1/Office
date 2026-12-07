@@ -49,6 +49,9 @@ namespace Office.Server.DbContexts.RKNETDB.Models
         /// <summary>С какого сигнала скачано не всё (null — всё скачано): недокачка дольше 2 часов — проблема.</summary>
         public DateTime? IncompleteSinceUtc { get; set; }
 
+        /// <summary>С какого сигнала зритель ничего не видит: плеер стоит или HDMI отключён (null — показывает).</summary>
+        public DateTime? ScreenOffSinceUtc { get; set; }
+
         /// <summary>Сколько файлов приставка пропускает как сломанные.</summary>
         public int BrokenItems { get; set; }
 

@@ -380,6 +380,55 @@ public sealed class VideoDevicesTests : IDisposable
     }
 
     [Fact]
+    public async Task Heartbeat_RemembersWhenTheScreenWentEmpty()
+    {
+        await using var db = CreateDb();
+        db.VideoDevices.Add(new VideoDevice { Guid = Guid.NewGuid(), Ip = "10.0.0.1:8080", VideoList = "[]" });
+        await db.SaveChangesAsync();
+        var controller = CreateDeviceApi(db);
+
+        await controller.Heartbeat(new() { Ip = "10.0.0.1", IsPlaying = false }, CancellationToken.None);
+        var since = (await db.VideoDeviceHeartbeats.SingleAsync()).ScreenOffSinceUtc;
+        Assert.NotNull(since);
+
+        // the next empty signal keeps the start, a playing one clears it
+        await controller.Heartbeat(new() { Ip = "10.0.0.1", IsPlaying = false }, CancellationToken.None);
+        Assert.Equal(since, (await db.VideoDeviceHeartbeats.SingleAsync()).ScreenOffSinceUtc);
+        await controller.Heartbeat(new() { Ip = "10.0.0.1", IsPlaying = true }, CancellationToken.None);
+        Assert.Null((await db.VideoDeviceHeartbeats.SingleAsync()).ScreenOffSinceUtc);
+
+        // the TV is off: the player goes on, but nobody sees it
+        await controller.Heartbeat(new() { Ip = "10.0.0.1", Mode = "video", IsPlaying = true, HdmiConnected = false }, CancellationToken.None);
+        Assert.NotNull((await db.VideoDeviceHeartbeats.SingleAsync()).ScreenOffSinceUtc);
+
+        // music does not need the screen
+        await controller.Heartbeat(new() { Ip = "10.0.0.1", Mode = "music", IsPlaying = true, HdmiConnected = false }, CancellationToken.None);
+        Assert.Null((await db.VideoDeviceHeartbeats.SingleAsync()).ScreenOffSinceUtc);
+    }
+
+    [Fact]
+    public void Presence_TellsSinceWhenNothingIsShown()
+    {
+        var now = new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);
+        var heartbeat = new VideoDeviceHeartbeat
+        {
+            LastSeenUtc = now, Mode = "video", IsPlaying = false, LastConfigOkUtc = now,
+            ScreenOffSinceUtc = now.AddHours(-3),
+        };
+
+        var presence = DevicePresence.Describe(heartbeat, now, DevicePresence.DefaultOfflineAfter)!;
+        Assert.Equal(now.AddHours(-3), presence.ScreenOffSinceUtc);
+        Assert.Equal(DateTimeKind.Utc, presence.ScreenOffSinceUtc!.Value.Kind);
+
+        heartbeat.IsPlaying = true;
+        heartbeat.HdmiConnected = false;
+        Assert.Equal(now.AddHours(-3), DevicePresence.Describe(heartbeat, now, DevicePresence.DefaultOfflineAfter)!.ScreenOffSinceUtc);
+
+        heartbeat.HdmiConnected = true;
+        Assert.Null(DevicePresence.Describe(heartbeat, now, DevicePresence.DefaultOfflineAfter)!.ScreenOffSinceUtc);
+    }
+
+    [Fact]
     public void Presence_PlayingProblemOffline()
     {
         var now = new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);

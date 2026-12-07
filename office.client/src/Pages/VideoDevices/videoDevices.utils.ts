@@ -19,7 +19,7 @@ export const emptyForm: DeviceFormState = {
 export const DEFAULT_FILTERS: FilterState = { scope: "all", status: "all" };
 
 const SCOPES: readonly ScopeFilter[] = ["all", "video", "music", "test"];
-const STATUSES: readonly StatusFilter[] = ["all", "working", "noSignal", "attention", "urgent", "outdated"];
+const STATUSES: readonly StatusFilter[] = ["all", "working", "noSignal", "attention", "urgent", "screenOff", "outdated"];
 
 export function readStoredFilters(): FilterState {
   try {
@@ -72,10 +72,14 @@ export function describePresence(presence: DevicePresence, now: number = Date.no
     const hint = presence.attention
       ? presence.problems.length > 0 ? "Требует внимания: связь пропала, когда уже была проблема" : "Требует внимания: связи нет больше суток"
       : "Скорее всего, пропал интернет на точке — приставка продолжает показывать то, что уже скачано";
+    // что было после пропажи связи, неизвестно — говорим только, с какого времени экран был пустой
+    const screenOff = presence.screenOffSinceUtc
+      ? `Экран пустой с ${new Date(presence.screenOffSinceUtc).toLocaleString("ru-RU")}`
+      : null;
     return {
       tone: presence.attention ? "danger" : "neutral",
       label: `Нет связи ${since}`,
-      details: [`Последний сигнал: ${lastSeen}`, before, hint].join("\n"),
+      details: [`Последний сигнал: ${lastSeen}`, before, screenOff, hint].filter(Boolean).join("\n"),
     };
   }
 
@@ -87,10 +91,15 @@ export function describePresence(presence: DevicePresence, now: number = Date.no
   ].filter(Boolean);
 
   if (presence.status === "problem") {
+    const first = presence.problems[0];
+    // сколько зритель уже ничего не видит: плеер стоит или телевизор выключен
+    const emptyFor = presence.screenOffSinceUtc && first?.startsWith("Экран")
+      ? ` ${formatSince(presence.screenOffSinceUtc, now)}`
+      : "";
     return {
       // Красный — контент не доходит до зрителя; жёлтый — работает, но деградирует
       tone: presence.severity === "critical" ? "danger" : "warning",
-      label: shortProblem(presence.problems[0]),
+      label: `${shortProblem(first)}${emptyFor}`,
       details: [...presence.problems, ...facts].join("\n"),
     };
   }
@@ -340,6 +349,18 @@ export function isUrgent(device: Device): boolean {
   return device.presence?.severity === "critical";
 }
 
+/** Сколько экран должен быть пустым, чтобы попасть в плитку: пару дней точка может быть закрыта. */
+export const LONG_SCREEN_OFF_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * Зритель ничего не видит дольше 3 дней. Без связи тоже: что было после пропажи, неизвестно,
+ * а экран пустой с последнего известного момента — точку надо проверить.
+ */
+export function isScreenOffLong(device: Device, now: number = Date.now()): boolean {
+  const since = device.presence?.screenOffSinceUtc;
+  return Boolean(since) && now - Date.parse(since!) > LONG_SCREEN_OFF_MS;
+}
+
 export function hasNoSignal(device: Device): boolean {
   return device.presence?.status === "offline";
 }
@@ -365,6 +386,8 @@ export function matchesStatus(
       return true;
     case "urgent":
       return isUrgent(device);
+    case "screenOff":
+      return isScreenOffLong(device);
     case "outdated":
       return isOutdatedVersion(device.version, serverVersion);
     default:

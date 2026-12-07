@@ -52,6 +52,7 @@ import {
   matchesScope,
   matchesStatus,
   isUrgent,
+  isScreenOffLong,
   needsPortCheck,
   PRESENCE_REFRESH_MS,
   readStoredSortMode,
@@ -286,6 +287,7 @@ const VideoDevices = () => {
       noSignal: health.filter((item) => item === "noSignal").length,
       attention: health.filter((item) => item === "attention").length,
       urgent: scopedDevices.filter(isUrgent).length,
+      screenOff: scopedDevices.filter((device) => isScreenOffLong(device)).length,
       needUpdate: scopedDevices.filter((device) => isOutdatedVersion(device.version, serverVersion)).length,
     };
   }, [deviceActions, scopedDevices, serverVersion]);

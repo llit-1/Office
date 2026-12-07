@@ -90,6 +90,13 @@ public static class DevicePresence
         return hours > 0 ? TimeSpan.FromHours(hours) : DefaultOfflineAttentionAfter;
     }
 
+    /// <summary>
+    /// Зритель ничего не видит: плеер стоит, или телевизор выключен (HDMI не подключён). Музыке экран не нужен —
+    /// для неё только «не играет».
+    /// </summary>
+    public static bool IsScreenOff(VideoDeviceHeartbeat heartbeat) =>
+        !heartbeat.IsPlaying || (heartbeat.Mode != "music" && heartbeat.HdmiConnected == false);
+
     public static PresenceDto? Describe(VideoDeviceHeartbeat? heartbeat, DateTime nowUtc, TimeSpan offlineAfter) =>
         Describe(heartbeat, nowUtc, offlineAfter, DefaultOfflineAttentionAfter);
 
@@ -291,6 +298,9 @@ public static class DevicePresence
             Attention = attention,
             Severity = severity,
             LastSeenUtc = DateTime.SpecifyKind(heartbeat.LastSeenUtc, DateTimeKind.Utc),
+            ScreenOffSinceUtc = IsScreenOff(heartbeat) && heartbeat.ScreenOffSinceUtc is { } screenOff
+                ? DateTime.SpecifyKind(screenOff, DateTimeKind.Utc)
+                : null,
             Problems = problems,
             Notices = notices,
             LastError = heartbeat.LastError,
@@ -416,6 +426,8 @@ public static class DevicePresence
         /// <summary>"critical" (красный), "warning" (жёлтый) или null — всё в порядке / просто нет связи.</summary>
         public string? Severity { get; set; }
         public DateTime LastSeenUtc { get; set; }
+        /// <summary>С какого сигнала зритель ничего не видит (плеер стоит или HDMI отключён); null — показывает.</summary>
+        public DateTime? ScreenOffSinceUtc { get; set; }
         public List<string> Problems { get; set; } = [];
         public string? LastError { get; set; }
         public string? AppVersion { get; set; }

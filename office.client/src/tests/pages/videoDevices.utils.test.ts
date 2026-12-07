@@ -49,6 +49,24 @@ describe("статус приставки по сигналам", () => {
     expect(view.details).toContain("Экран не показывает контент");
   });
 
+  it("пишет, сколько уже пустой экран, в том числе при выключенном телевизоре", () => {
+    const empty = { ...base, status: "problem" as const, problems: ["Экран не показывает контент"], screenOffSinceUtc: "2026-11-12T09:00:00Z" };
+    expect(describePresence(empty, now).label).toBe("Пустой экран 4 дн");
+    expect(describePresence({ ...empty, problems: ["Экран не подключён (HDMI)"] }, now).label).toBe("Пустой экран 4 дн");
+    expect(describePresence({ ...empty, problems: ["Мало места: 200 МБ"] }, now).label).toBe("Мало места: 200 МБ");
+  });
+
+  it("без связи помнит, с какого времени был пустой экран", () => {
+    const view = describePresence(
+      {
+        ...base, status: "offline", attention: true, problems: ["Экран не подключён (HDMI)"],
+        lastSeenUtc: "2026-11-16T11:40:00Z", screenOffSinceUtc: "2026-11-12T09:00:00Z",
+      },
+      now,
+    );
+    expect(view.details).toContain(`Экран пустой с ${new Date("2026-11-12T09:00:00Z").toLocaleString("ru-RU")}`);
+  });
+
   it("нет связи без проблем — серый спокойный статус, не неисправность", () => {
     const view = describePresence({ ...base, status: "offline", lastSeenUtc: "2026-11-16T11:40:00Z" }, now);
     expect(view.tone).toBe("neutral");
@@ -266,6 +284,19 @@ describe("фильтры списка приставок", () => {
     expect(matchesStatus(old, "outdated", undefined, "2.0")).toBe(true);
     expect(matchesStatus(working, "outdated", undefined, "2.0")).toBe(false);
     expect(matchesStatus(old, "all", undefined, "2.0")).toBe(true);
+  });
+
+  it("отбирает приставки, у которых экран пустой больше 3 дней, даже без связи", () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+    const long = make({ presence: { ...presence, status: "problem", screenOffSinceUtc: daysAgo(3.5) } });
+    const longOffline = make({ presence: { ...presence, status: "offline", screenOffSinceUtc: daysAgo(5) } });
+    const recent = make({ presence: { ...presence, status: "problem", screenOffSinceUtc: daysAgo(2) } });
+    expect([long, longOffline, recent, make({ presence })].map((d) => matchesStatus(d, "screenOff", undefined, "2.0")))
+      .toEqual([true, true, false, false]);
+
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({ scope: "all", status: "screenOff" }));
+    expect(readStoredFilters()).toEqual({ scope: "all", status: "screenOff" });
+    localStorage.removeItem(FILTER_STORAGE_KEY);
   });
 
   it("сохранённые фильтры старого формата переносятся", () => {

@@ -74,6 +74,8 @@ IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'RamTotalMb') IS NULL
     ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [RamTotalMb] bigint NULL;
 IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'IncompleteSinceUtc') IS NULL
     ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [IncompleteSinceUtc] datetime2 NULL;
+IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'ScreenOffSinceUtc') IS NULL
+    ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [ScreenOffSinceUtc] datetime2 NULL;
 IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'RamPhysicalMb') IS NULL
     ALTER TABLE [dbo].[OfficeVideoDeviceHeartbeats] ADD [RamPhysicalMb] bigint NULL;
 IF COL_LENGTH(N'dbo.OfficeVideoDeviceHeartbeats', N'NotEnoughSpaceItems') IS NULL
