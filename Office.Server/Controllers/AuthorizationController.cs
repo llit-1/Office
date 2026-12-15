@@ -48,21 +48,44 @@ namespace Office.Server.Controllers
                 return Unauthorized(new { message = "Данные введены некорректно!" });
             }
 
-            if (Attempts.BlockedFor(login, DateTime.UtcNow) is TimeSpan wait)
+            // Отдельный счётчик по адресу: иначе с одного места перебирают много логинов и блокируют учётки в AD.
+            var addressKey = LoginAttempts.AddressKey(
+                HttpContext?.Connection.RemoteIpAddress, HttpContext?.Request.Headers["X-Forwarded-For"].ToString());
+            if (addressKey is not null && AddressAttempts.TryTake(addressKey, DateTime.UtcNow) is TimeSpan addressWait)
             {
-                return StatusCode(StatusCodes.Status429TooManyRequests, new
-                {
-                    message = $"Слишком много неудачных попыток входа. Попробуйте через {Math.Ceiling(wait.TotalMinutes)} мин."
-                });
+                _logger.LogWarning("Login attempts from {Address} are paused: too many failures.", addressKey);
+                return TooManyAttempts(addressWait);
             }
 
-            if (!ValidateAdUser(login, password))
+            if (Attempts.TryTake(login, DateTime.UtcNow) is TimeSpan wait)
             {
-                Attempts.Fail(login, DateTime.UtcNow);
+                if (addressKey is not null)
+                    AddressAttempts.Release(addressKey);
+                return TooManyAttempts(wait);
+            }
+
+            bool valid;
+            try
+            {
+                valid = ValidateAdUser(login, password);
+            }
+            catch
+            {
+                // AD недоступен: пароль никто не проверял, попытка не считается.
+                Attempts.Release(login);
+                if (addressKey is not null)
+                    AddressAttempts.Release(addressKey);
+                throw;
+            }
+
+            if (!valid)
+            {
                 return Unauthorized(new { message = "Данные введены некорректно!" });
             }
 
             Attempts.Reset(login);
+            if (addressKey is not null)
+                AddressAttempts.Release(addressKey);
 
             var adUser = GetAdUserInfo(login);
             if (string.IsNullOrWhiteSpace(adUser?.Login))
@@ -278,6 +301,14 @@ namespace Office.Server.Controllers
         }
 
         protected virtual LoginAttempts Attempts => LoginAttempts.Shared;
+
+        protected virtual LoginAttempts AddressAttempts => LoginAttempts.SharedByAddress;
+
+        private ObjectResult TooManyAttempts(TimeSpan wait) =>
+            StatusCode(StatusCodes.Status429TooManyRequests, new
+            {
+                message = $"Слишком много неудачных попыток входа. Попробуйте через {Math.Max(1, Math.Ceiling(wait.TotalMinutes))} мин."
+            });
 
         protected virtual bool ValidateAdUser(string login, string password)
         {

@@ -1,3 +1,5 @@
+using System.Net;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +23,8 @@ public class AuthorizationLoginTests
         public int AdChecks { get; private set; }
         private readonly LoginAttempts _attempts = new();
         protected override LoginAttempts Attempts => _attempts;
+        private readonly LoginAttempts _addressAttempts = new(LoginAttempts.MaxFailuresPerAddress);
+        protected override LoginAttempts AddressAttempts => _addressAttempts;
         public AdUserInfo? DirectoryUser { get; set; } = new()
         {
             Login = "adsmolkin", UserPrincipalName = "Adsmolkin@shzhleb.ru", FirstName = "Александр"
@@ -134,5 +138,96 @@ public class AuthorizationLoginTests
         await db.SaveChangesAsync();
         Assert.IsType<ConflictObjectResult>(await new Controller(db).SignIn("Adsmolkin@shzhleb.ru"));
         Assert.Empty(db.OfficeBids);
+    }
+
+    private static Controller CreateFrom(RKNETDBContext db, string address)
+    {
+        var http = new DefaultHttpContext();
+        http.Connection.RemoteIpAddress = IPAddress.Parse(address);
+        return new Controller(db) { Valid = false, ControllerContext = new ControllerContext { HttpContext = http } };
+    }
+
+    [Fact]
+    public async Task ManyLoginsFromOneAddressArePausedWithoutAskingAd()
+    {
+        using var db = CreateDb();
+        var controller = CreateFrom(db, "203.0.113.7");
+        for (var i = 0; i < LoginAttempts.MaxFailuresPerAddress; i++)
+            Assert.IsType<UnauthorizedObjectResult>(await controller.SignIn($"user{i}"));
+
+        Assert.Equal(429, Assert.IsType<ObjectResult>(await controller.SignIn("another")).StatusCode);
+        Assert.Equal(LoginAttempts.MaxFailuresPerAddress, controller.AdChecks);
+
+        // Другой адрес продолжает входить.
+        controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.8");
+        Assert.IsType<UnauthorizedObjectResult>(await controller.SignIn("another"));
+    }
+
+    [Fact]
+    public async Task SuccessfulLoginsDoNotUseUpTheAddressLimit()
+    {
+        using var db = CreateDb();
+        db.OfficeUser.Add(new OfficeUser { Id = 42, Login = "adsmolkin", Actual = 2 });
+        await db.SaveChangesAsync();
+        var controller = CreateFrom(db, "203.0.113.7");
+        controller.Valid = true;
+
+        for (var i = 0; i <= LoginAttempts.MaxFailuresPerAddress; i++)
+            Assert.IsType<OkObjectResult>(await controller.SignIn("adsmolkin"));
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", null, null)]
+    [InlineData("::ffff:10.140.0.175", "", null)]
+    [InlineData("10.140.0.175", "мусор", null)]
+    [InlineData("10.140.0.175", "203.0.113.7:51234", "203.0.113.7")]
+    [InlineData("10.140.0.175", "198.51.100.1, 203.0.113.7", "203.0.113.7")] // начало заголовка подделал клиент
+    [InlineData("10.140.0.175", "10.140.54.60", "10.140.54.60")]
+    [InlineData("::ffff:203.0.113.7", "198.51.100.1", "203.0.113.7")] // пришёл не через прокси
+    [InlineData("2001:db8:1:2:3:4:5:6", null, "20010DB800010002")]
+    public void AddressKeyIsTheClientBehindTheProxy(string connection, string? forwardedFor, string? expected) =>
+        Assert.Equal(expected, LoginAttempts.AddressKey(IPAddress.Parse(connection), forwardedFor));
+
+    [Fact]
+    public async Task FailuresOfOneClientDoNotPauseOthersBehindTheSameProxy()
+    {
+        using var db = CreateDb();
+        var controller = CreateFrom(db, "10.140.0.175");
+        var headers = controller.HttpContext.Request.Headers;
+        headers["X-Forwarded-For"] = "203.0.113.7:50000";
+        for (var i = 0; i < LoginAttempts.MaxFailuresPerAddress; i++)
+            await controller.SignIn($"user{i}");
+        Assert.Equal(429, Assert.IsType<ObjectResult>(await controller.SignIn("another")).StatusCode);
+
+        headers["X-Forwarded-For"] = "203.0.113.8:50000";
+        Assert.IsType<UnauthorizedObjectResult>(await controller.SignIn("another"));
+    }
+
+    [Fact]
+    public void ParallelAttemptsCannotExceedTheLimit()
+    {
+        var attempts = new LoginAttempts();
+        var allowed = 0;
+        Parallel.For(0, 200, _ =>
+        {
+            if (attempts.TryTake("user", DateTime.UtcNow) is null)
+                Interlocked.Increment(ref allowed);
+        });
+        Assert.Equal(LoginAttempts.MaxFailures, allowed);
+    }
+
+    [Fact]
+    public void RefusedAttemptIsNotCounted()
+    {
+        var attempts = new LoginAttempts();
+        var now = DateTime.UtcNow;
+        for (var i = 0; i < LoginAttempts.MaxFailures; i++)
+            Assert.Null(attempts.TryTake("user", now));
+        Assert.NotNull(attempts.TryTake("user", now));
+
+        // Последняя проверка оказалась удачной: неудач на одну меньше порога, пауза снимается.
+        attempts.Release("user");
+
+        Assert.Null(attempts.TryTake("user", now));
     }
 }
