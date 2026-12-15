@@ -29,8 +29,10 @@ export const loadSales = (date: string) => post<YandexResponse>(`${baseUrl}/sale
 
 export const getOrdersHistory = (payload: OrdersHistoryPayload) => post<YandexResponse>(`${baseUrl}/orders/history`, payload);
 
-export const getOrderLogs = (eatsId: string) =>
-  get<OrderLogEntry[]>(`${baseUrl}/orders/${encodeURIComponent(eatsId)}/logs`);
+export const getOrderLogs = (locationGuid: string, eatsId: string) =>
+  get<OrderLogEntry[]>(
+    `${baseUrl}/orders/${encodeURIComponent(eatsId)}/logs?locationGuid=${encodeURIComponent(locationGuid)}`,
+  );
 
 /** Журнал стопов точки; from и to — «yyyy-MM-dd», включительно. */
 export const getStopLogs = (locationGuid: string, from: string, to: string) =>

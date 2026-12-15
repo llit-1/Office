@@ -203,7 +203,7 @@ it("filters orders by status and opens the details of a clicked order", async ()
   expect(within(orders).queryByText("260922-1637426")).not.toBeInTheDocument();
 
   await user.click(within(orders).getByRole("row", { name: "Детали заказа 260922-1584251" }));
-  await waitFor(() => expect(api.getOrdersDetails).toHaveBeenCalledWith({ eatsIds: ["260922-1584251"] }));
+  await waitFor(() => expect(api.getOrdersDetails).toHaveBeenCalledWith({ locationGuid: "shop-1", eatsIds: ["260922-1584251"] }));
   expect(await screen.findByRole("dialog", { name: "Заказ 260922-1584251" })).toBeInTheDocument();
 });
 
@@ -289,7 +289,7 @@ it("requests an order by number when it is not among the loaded ones", async () 
 
   await user.type(screen.getByRole("searchbox", { name: "Номер заказа" }), "240101-123456{Enter}");
 
-  await waitFor(() => expect(api.getOrdersDetails).toHaveBeenCalledWith({ eatsIds: ["240101-123456"] }));
+  await waitFor(() => expect(api.getOrdersDetails).toHaveBeenCalledWith({ locationGuid: "shop-1", eatsIds: ["240101-123456"] }));
 });
 
 it("lets you pick locations by search for a bulk menu import", async () => {
@@ -362,7 +362,7 @@ it("shows the yeapi request log of a clicked order next to its contents", async 
 
   await user.click(await screen.findByRole("row", { name: "Детали заказа 260922-1637426" }));
   const dialog = await screen.findByRole("dialog", { name: "Заказ 260922-1637426" });
-  expect(api.getOrderLogs).toHaveBeenCalledWith("260922-1637426");
+  expect(api.getOrderLogs).toHaveBeenCalledWith("shop-1", "260922-1637426");
 
   const log = await within(dialog).findByRole("region", { name: "Журнал запросов" });
   const entries = within(log).getAllByRole("listitem").filter((item) => item.tagName === "LI" && item.parentElement?.tagName === "OL");

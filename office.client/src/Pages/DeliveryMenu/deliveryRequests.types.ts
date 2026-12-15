@@ -56,6 +56,7 @@ export interface OrdersHistoryPayload {
 }
 
 export interface OrdersDetailsPayload {
+  locationGuid: string;
   eatsIds: string[];
 }
 

@@ -131,13 +131,13 @@ export default function OrdersPanel({ locationGuid }: OrdersPanelProps) {
 
     const isCurrent = (state: OrderDetailsState | null): state is OrderDetailsState => state?.title === title;
 
-    getOrdersDetails({ eatsIds })
+    getOrdersDetails({ locationGuid, eatsIds })
       .then((response) => setDetails((state) => (isCurrent(state) ? { ...state, order: { loading: false, error: "", response } } : state)))
       .catch((reason: unknown) => setDetails((state) => (isCurrent(state)
         ? { ...state, order: { loading: false, error: getRequestErrorMessage(reason, "Не удалось получить детали заказа."), response: null } }
         : state)));
 
-    Promise.all(eatsIds.map((id) => getOrderLogs(id)))
+    Promise.all(eatsIds.map((id) => getOrderLogs(locationGuid, id)))
       .then((lists) => setDetails((state) => (isCurrent(state) ? { ...state, logs: { loading: false, error: "", entries: lists.flat() } } : state)))
       .catch((reason: unknown) => setDetails((state) => (isCurrent(state)
         ? { ...state, logs: { loading: false, error: getRequestErrorMessage(reason, "Не удалось получить логи заказа."), entries: [] } }

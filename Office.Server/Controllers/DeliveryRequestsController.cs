@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +45,7 @@ public sealed class DeliveryRequestsController(
     private const int MaxPageSize = 1000;
     private const int MaxTextLength = 1000;
     private const int MaxIdsPerRequest = 200;
+    private const int MaxHistoryPages = 10;
 
     private string YandexApiUrl => (configuration["DeliveryMenuApi:YandexUrl"]
         ?? "https://yeapi.ludilove.ru/yandex").TrimEnd('/');
@@ -212,16 +215,22 @@ public sealed class DeliveryRequestsController(
         if (eatsIds.Count > MaxIdsPerRequest)
             return BadRequest(new { message = $"За один раз можно запросить не больше {MaxIdsPerRequest} заказов." });
 
+        if (await EnsureOrdersAllowedAsync(request.LocationGuid, eatsIds, cancellationToken) is { } denied)
+            return denied;
+
         return await ForwardAsync("orders/details", new { eatsIds }, cancellationToken);
     }
 
     [Authorize(Roles = RequestRoles)]
     [HttpGet("orders/{eatsId}/logs")]
-    public async Task<IActionResult> OrderLogs(string eatsId, CancellationToken cancellationToken)
+    public async Task<IActionResult> OrderLogs(
+        string eatsId, [FromQuery] Guid locationGuid, CancellationToken cancellationToken)
     {
         var id = eatsId.Trim();
         if (!EatsIdPattern.IsMatch(id))
             return BadRequest(new { message = "Некорректный номер заказа." });
+        if (await EnsureOrdersAllowedAsync(locationGuid, [id], cancellationToken) is { } denied)
+            return denied;
 
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{LogApiUrl}/{Uri.EscapeDataString(id)}");
         if (YandexApiToken is { Length: > 0 } token)
@@ -306,6 +315,86 @@ public sealed class DeliveryRequestsController(
         return Ok(entries);
     }
 
+    /// <summary>
+    /// Ни детали заказа, ни журнал yeapi не называют точку, поэтому принадлежность проверяется по истории заказов
+    /// выбранной точки. Сотруднику со всеми точками проверять нечего. null — смотреть можно.
+    /// </summary>
+    private async Task<IActionResult?> EnsureOrdersAllowedAsync(
+        Guid locationGuid, IReadOnlyCollection<string> eatsIds, CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+        if (await db.OfficeUser.AnyAsync(x => x.Id == userId && x.DefaultLocations == 1, cancellationToken))
+            return null;
+        if (await ResolveLocationAsync(locationGuid, cancellationToken) is null)
+            return LocationNotAllowed();
+
+        var notFound = new List<string>();
+        try
+        {
+            foreach (var period in eatsIds.GroupBy(OrderPeriod))
+            {
+                var (from, to) = period.Key;
+                var missing = new HashSet<string>(period, StringComparer.OrdinalIgnoreCase);
+                for (var page = 0; page < MaxHistoryPages && missing.Count > 0; page++)
+                {
+                    var ids = await LoadHistoryIdsAsync(locationGuid, from, to, page * MaxPageSize, cancellationToken);
+                    missing.ExceptWith(ids);
+                    if (ids.Count < MaxPageSize)
+                        break;
+                }
+                notFound.AddRange(missing);
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            logger.LogWarning(exception, "Could not check orders of location {Location}", locationGuid);
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Не удалось проверить заказ. Попробуйте позже." });
+        }
+
+        return notFound.Count == 0
+            ? null
+            : NotFound(new { message = $"На выбранной точке нет заказа: {string.Join(", ", notFound)}." });
+    }
+
+    /// <summary>Номер заказа начинается с даты (260922-1584251); день запаса с обеих сторон закрывает часовые пояса.</summary>
+    private static (DateTime From, DateTime To) OrderPeriod(string eatsId)
+    {
+        if (eatsId.Length > 6 && eatsId[6] == '-'
+            && DateTime.TryParseExact("20" + eatsId[..6], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return (date.AddDays(-1), date.AddDays(2));
+
+        return (DateTime.Today.AddDays(-31), DateTime.Today.AddDays(1));
+    }
+
+    private async Task<List<string>> LoadHistoryIdsAsync(
+        Guid locationGuid, DateTime from, DateTime to, int offset, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{YandexApiUrl}/orders/history")
+        {
+            Content = JsonBody(new
+            {
+                locationGuid,
+                from = Moment(from),
+                to = Moment(to),
+                statuses = Array.Empty<string>(),
+                limit = MaxPageSize,
+                offset,
+            }),
+        };
+        if (YandexApiToken is { Length: > 0 } token)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var response = await httpClientFactory.CreateClient("DeliveryMenuApi").SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var history = JsonSerializer.Deserialize<OrdersHistoryIdsDto>(
+            await response.Content.ReadAsStringAsync(cancellationToken), JsonOptions);
+        return history?.Orders?.Select(x => x.EatsId ?? string.Empty).ToList() ?? [];
+    }
+
+    private static StringContent JsonBody(object payload) =>
+        new(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
+
     /// <summary>Названия позиций справочника R-Keeper по коду; null — справочник недоступен.</summary>
     private async Task<Dictionary<int, string>?> GetReferenceItemNamesAsync(CancellationToken cancellationToken)
     {
@@ -346,7 +435,7 @@ public sealed class DeliveryRequestsController(
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{YandexApiUrl}/{path}")
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json"),
+            Content = JsonBody(payload),
         };
         if (YandexApiToken is { Length: > 0 } token)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -560,7 +649,13 @@ public sealed class OrdersHistoryRequest
     public int Offset { get; set; }
 }
 
+internal sealed record OrdersHistoryIdsDto(List<OrderHistoryIdDto>? Orders);
+
+internal sealed record OrderHistoryIdDto([property: JsonPropertyName("eats_id")] string? EatsId);
+
 public sealed class OrdersDetailsRequest
 {
+    /// <summary>Выбранная точка: заказ должен быть из её истории.</summary>
+    public Guid LocationGuid { get; set; }
     public List<string>? EatsIds { get; set; }
 }

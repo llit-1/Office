@@ -320,6 +320,73 @@ public class DeliveryRequestsControllerTests
         Assert.Equal("Служба на обслуживании", content.RootElement.GetProperty("raw").GetString());
     }
 
+    /// <summary>Сотрудник с одной точкой вместо всех.</summary>
+    private static async Task LimitToShopAsync(Fixture fixture)
+    {
+        var user = fixture.Db.OfficeUser.Single();
+        user.DefaultLocations = 0;
+        user.Locations.Add(fixture.Db.Locations.Single(x => x.Guid == ShopGuid));
+        await fixture.Db.SaveChangesAsync();
+        fixture.Handler.ByPath["/yandex/orders/history"] = (HttpStatusCode.OK, "{\"orders\":[{\"eats_id\":\"260922-1\"}]}");
+    }
+
+    [Fact]
+    public async Task OrderOfAnotherLocationIsNotShown()
+    {
+        using var fixture = Create();
+        await LimitToShopAsync(fixture);
+
+        var details = await fixture.Controller.OrdersDetails(
+            new OrdersDetailsRequest { LocationGuid = ShopGuid, EatsIds = ["260922-1", "260922-2"] }, CancellationToken.None);
+        var logs = await fixture.Controller.OrderLogs("260922-2", ShopGuid, CancellationToken.None);
+        var foreignLocation = await fixture.Controller.OrderLogs("260922-2", NoDeliveryShopGuid, CancellationToken.None);
+
+        Assert.IsType<NotFoundObjectResult>(details);
+        Assert.IsType<NotFoundObjectResult>(logs);
+        Assert.Equal(404, Assert.IsType<ObjectResult>(foreignLocation).StatusCode);
+        Assert.All(fixture.Handler.Requests, x => Assert.Equal("/yandex/orders/history", x.Path));
+    }
+
+    [Fact]
+    public async Task OrderOfOwnLocationIsShownWithDetailsAndLogs()
+    {
+        using var fixture = Create();
+        await LimitToShopAsync(fixture);
+
+        Assert.IsType<ContentResult>(await fixture.Controller.OrdersDetails(
+            new OrdersDetailsRequest { LocationGuid = ShopGuid, EatsIds = ["260922-1"] }, CancellationToken.None));
+        Assert.IsType<ContentResult>(await fixture.Controller.OrderLogs("260922-1", ShopGuid, CancellationToken.None));
+
+        using var history = JsonDocument.Parse(fixture.Handler.Requests[0].Body);
+        Assert.Equal(ShopGuid, history.RootElement.GetProperty("locationGuid").GetGuid());
+        Assert.Equal("2026-09-21T00:00:00", history.RootElement.GetProperty("from").GetString());
+        Assert.Equal("2026-09-24T00:00:00", history.RootElement.GetProperty("to").GetString());
+    }
+
+    [Fact]
+    public async Task FailedOrderCheckDoesNotOpenTheOrder()
+    {
+        using var fixture = Create();
+        await LimitToShopAsync(fixture);
+        fixture.Handler.ByPath["/yandex/orders/history"] = (HttpStatusCode.InternalServerError, "boom");
+
+        var result = await fixture.Controller.OrderLogs("260922-1", ShopGuid, CancellationToken.None);
+
+        Assert.Equal(502, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.Single(fixture.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task UserWithAllLocationsOpensAnyOrderWithoutTheCheck()
+    {
+        using var fixture = Create();
+
+        Assert.IsType<ContentResult>(await fixture.Controller.OrdersDetails(
+            new OrdersDetailsRequest { EatsIds = ["260922-2"] }, CancellationToken.None));
+
+        Assert.Equal("/yandex/orders/details", Assert.Single(fixture.Handler.Requests).Path);
+    }
+
     [Fact]
     public async Task OrdersHistoryValidatesPagingAndListsOnlyAllowedLocations()
     {
