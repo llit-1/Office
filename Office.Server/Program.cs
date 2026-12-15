@@ -417,7 +417,7 @@ app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
     headers.XContentTypeOptions = "nosniff";
-    headers.ContentSecurityPolicy = $"frame-ancestors {frameAncestors}";
+    headers.ContentSecurityPolicy = $"frame-ancestors {Office.Server.ExcelAddin.ExcelAddinHosting.FrameAncestors(context.Request.Path, frameAncestors)}";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     await next();
 });
@@ -426,7 +426,10 @@ app.Use(async (context, next) =>
 // Otherwise the global fallback authorization policy challenges every JS/CSS request,
 // and even the anonymous login page cannot start.
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = Office.Server.ExcelAddin.ExcelAddinHosting.ContentTypes(),
+});
 
 app.UseWhen(
     context => context.Request.Path.StartsWithSegments("/" + Office.Server.Controllers.VideoDeviceApiController.RoutePrefix),
