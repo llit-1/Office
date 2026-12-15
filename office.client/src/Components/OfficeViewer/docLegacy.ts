@@ -52,6 +52,9 @@ export function detectTableWidth(cells: string[]): number {
   return Math.max(1, total);
 }
 
+/** Строка таблицы хранится отдельно от текста: иначе абзац документа мог бы выдать себя за готовый HTML. */
+type DocBlock = { kind: "text"; text: string } | { kind: "row"; cells: string[] };
+
 export function readDoc(buffer: ArrayBuffer): DocumentData {
   const container = new CompoundFile(buffer);
   const wordDocument = container.readStream("WordDocument");
@@ -125,8 +128,14 @@ export function readDoc(buffer: ArrayBuffer): DocumentData {
 
   const mainText = ccpText > 0 ? raw.slice(0, ccpText) : raw;
 
-  // Разбираем управляющие символы Word.
-  const paragraphs: string[] = [];
+  const html = docTextToHtml(mainText);
+  if (!html) throw new Error("Документ пуст или его текст не удалось извлечь.");
+  return { kind: "document", html, objectUrls: [], plainTextOnly: true };
+}
+
+/** Текст Word с управляющими символами → HTML. Всё содержимое документа экранируется. */
+export function docTextToHtml(mainText: string): string {
+  const blocks: DocBlock[] = [];
   let buffer2 = "";
   let inField = false;
   /** Все ячейки текущей таблицы подряд: и концы ячеек, и концы строк — это один и тот же 0x07. */
@@ -157,21 +166,18 @@ export function readDoc(buffer: ArrayBuffer): DocumentData {
     // Таблица из одной содержательной колонки — это вёрстка, а не данные.
     if (keptColumns.length === 1) {
       const [column] = keptColumns;
-      for (const row of filled) paragraphs.push(row[column] ?? "");
+      for (const row of filled) blocks.push({ kind: "text", text: row[column] ?? "" });
       return;
     }
 
     for (const row of filled) {
-      const html = keptColumns
-        .map((column) => `<td>${escapeHtml(row[column] ?? "").replace(/\n/g, "<br />") || "&nbsp;"}</td>`)
-        .join("");
-      paragraphs.push(`__ROW__${html}`);
+      blocks.push({ kind: "row", cells: keptColumns.map((column) => row[column] ?? "") });
     }
   };
 
   const pushParagraph = () => {
     flushTable();
-    paragraphs.push(buffer2);
+    blocks.push({ kind: "text", text: buffer2 });
     buffer2 = "";
   };
 
@@ -195,20 +201,22 @@ export function readDoc(buffer: ArrayBuffer): DocumentData {
 
   let html = "";
   let openTable = false;
-  for (const paragraph of paragraphs) {
-    if (paragraph.startsWith("__ROW__")) {
+  for (const block of blocks) {
+    if (block.kind === "row") {
       if (!openTable) { html += '<table class="ov-table"><tbody>'; openTable = true; }
-      html += `<tr>${paragraph.slice(7)}</tr>`;
+      const cells = block.cells
+        .map((cell) => `<td>${escapeHtml(cell).replace(/\n/g, "<br />") || "&nbsp;"}</td>`)
+        .join("");
+      html += `<tr>${cells}</tr>`;
       continue;
     }
     if (openTable) { html += "</tbody></table>"; openTable = false; }
-    const trimmed = paragraph.trim();
+    const trimmed = block.text.trim();
     html += trimmed
       ? `<p>${escapeHtml(trimmed).replace(/\n/g, "<br />").replace(/\t/g, '<span class="ov-tab"></span>')}</p>`
       : "<p>&nbsp;</p>";
   }
   if (openTable) html += "</tbody></table>";
 
-  if (!html) throw new Error("Документ пуст или его текст не удалось извлечь.");
-  return { kind: "document", html, objectUrls: [], plainTextOnly: true };
+  return html;
 }

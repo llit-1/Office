@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectTableWidth } from "../../Components/OfficeViewer/docLegacy";
+import { detectTableWidth, docTextToHtml } from "../../Components/OfficeViewer/docLegacy";
 import { readDocx } from "../../Components/OfficeViewer/docx";
 import { parseThemePalette, resolveBorder, resolveColor } from "../../Components/OfficeViewer/excelColors";
 import { cssFontFamily, parseFontScheme, resolveThemeFont } from "../../Components/OfficeViewer/officeFonts";
@@ -328,5 +328,23 @@ describe("file type detection", () => {
     expect(getOfficeViewerFormat(".docx")).toBe("docx");
     expect(getOfficeViewerFormat(".xls")).toBe("xls");
     expect(getOfficeViewerFormat(".pdf")).toBeNull();
+  });
+});
+
+describe("текст .doc", () => {
+  it("экранирует абзац, который притворяется строкой таблицы", () => {
+    const host = document.createElement("div");
+    host.innerHTML = docTextToHtml("__ROW__<td><img src=x onerror=alert(1)></td>\r");
+
+    expect(host.querySelector("img, table")).toBeNull();
+    expect(host.textContent).toBe("__ROW__<td><img src=x onerror=alert(1)></td>");
+  });
+
+  it("выводит настоящую таблицу таблицей и экранирует её ячейки", () => {
+    const host = document.createElement("div");
+    host.innerHTML = docTextToHtml("Имя\u0007<b>1</b>\u0007\u0007Хлеб\u00072\u0007\u0007Итог\r");
+
+    expect([...host.querySelectorAll("td")].map((cell) => cell.textContent)).toEqual(["Имя", "<b>1</b>", "Хлеб", "2"]);
+    expect(host.querySelector("p")?.textContent).toBe("Итог");
   });
 });
