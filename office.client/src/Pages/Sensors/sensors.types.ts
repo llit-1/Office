@@ -8,8 +8,8 @@ export interface SensorRow {
   hasAlertSettings: boolean;
 }
 
-/** ok — нарушения нет; pending — нарушение есть, но первое уведомление ещё не отправлено; violation — идёт нарушение; inactive — датчик выключен. */
-export type SensorStatus = "ok" | "pending" | "violation" | "inactive";
+/** ok — нарушения нет; pending — нарушение есть, но первое уведомление ещё не отправлено; violation — идёт нарушение; broken — весь последний час присылает только нули; inactive — датчик выключен. */
+export type SensorStatus = "ok" | "pending" | "violation" | "broken" | "inactive";
 
 export type SensorStatusFilter = "all" | SensorStatus;
 

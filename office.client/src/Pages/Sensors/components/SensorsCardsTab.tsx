@@ -12,15 +12,17 @@ const statusMeta: Record<SensorStatus, { label: string; filterLabel: string; car
   ok: { label: "В норме", filterLabel: "Норма", card: dashboard.cardSuccess, dot: dashboard.statusSuccess },
   pending: { label: "Отклонение", filterLabel: "Отклонение", card: dashboard.cardWarning, dot: dashboard.statusWarning },
   violation: { label: "Нарушение", filterLabel: "Нарушение", card: dashboard.cardDanger, dot: dashboard.statusDanger },
+  broken: { label: "Не работают", filterLabel: "Не работают", card: dashboard.cardBroken, dot: dashboard.statusBroken },
   inactive: { label: "Неактивны", filterLabel: "Неактивные", card: dashboard.cardInactive, dot: dashboard.statusInactive },
 };
 
-const statusList: SensorStatus[] = ["ok", "pending", "violation", "inactive"];
+const statusList: SensorStatus[] = ["ok", "pending", "violation", "broken", "inactive"];
 
 const statusTitles: Record<SensorStatus, string> = {
   ok: "Нарушений нет",
   pending: "Температура вне диапазона, уведомление ещё не отправлено",
   violation: "Идёт нарушение, уведомление отправлено",
+  broken: "Датчик не работает: весь последний час присылает только нули",
   inactive: "Датчик неактивен",
 };
 
@@ -71,7 +73,7 @@ export default function SensorsCardsTab({
       counts[getSensorStatus(sensor)] += 1;
       return counts;
     },
-    { ok: 0, pending: 0, violation: 0, inactive: 0 },
+    { ok: 0, pending: 0, violation: 0, broken: 0, inactive: 0 },
   );
 
   return (

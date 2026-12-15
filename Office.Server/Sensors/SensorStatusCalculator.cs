@@ -15,6 +15,32 @@ public static class SensorStatusCalculator
     /// <summary>Нарушение длится дольше задержки — уведомление уже должно было уйти.</summary>
     public const string Violation = "Violation";
 
+    /// <summary>Датчик на связи, но присылает одни нули: сломан, его показаниям верить нельзя.</summary>
+    public const string Broken = "Broken";
+
+    /// <summary>За какой период смотреть показания, чтобы признать датчик сломанным.</summary>
+    public static readonly TimeSpan BrokenLookBack = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Все показания за <see cref="BrokenLookBack"/> — ровно ноль и по температуре, и по влажности.
+    /// Влажность проверяем тоже: камера может честно держать 0,0°, но влажность при этом не нулевая.
+    /// Нет показаний с температурой — не сломан: пропавший датчик видно по ping.
+    /// </summary>
+    public static bool SendsOnlyZeros(IEnumerable<SensorDataPoint> points)
+    {
+        var any = false;
+        foreach (var point in points)
+        {
+            if (point.Temperature is null)
+                continue;
+            if (point.Temperature != 0 || (point.Humidity ?? 0) != 0)
+                return false;
+            any = true;
+        }
+
+        return any;
+    }
+
     /// <summary>Сколько истории нужно, чтобы понять, длится ли нарушение дольше задержки.</summary>
     public static TimeSpan LookBack(SensorAlertSetting settings) =>
         TimeSpan.FromMinutes(Math.Max(settings.ViolationDelayMinutes, 0) + 30);

@@ -90,6 +90,9 @@ namespace Office.Server.Controllers
                 .ToListAsync();
 
             var states = await CalculateRoomStatesAsync(rooms, settingsByRoom);
+            // Сломанный датчик перекрывает нарушение: нули в камере -18 иначе выглядят как «Нарушение».
+            foreach (var roomId in await FindBrokenRoomIdsAsync(rooms))
+                states[roomId] = SensorStatusCalculator.Broken;
 
             return Ok(rooms.Select(x => new
             {
@@ -1278,6 +1281,27 @@ namespace Office.Server.Controllers
                         windowsByRoom[roomId].ToList(),
                         now);
                 });
+        }
+
+        /// <summary>Включённые датчики, которые весь последний час присылают только нули.</summary>
+        private async Task<List<int>> FindBrokenRoomIdsAsync(List<SensorRoom> rooms)
+        {
+            var activeRoomIds = rooms.Where(room => room.Actual != 0).Select(room => room.Id).ToList();
+            if (activeRoomIds.Count == 0)
+                return new List<int>();
+
+            var from = DateTime.Now - SensorStatusCalculator.BrokenLookBack;
+            var points = await _powerBiContext.SensorData
+                .AsNoTracking()
+                .Where(x => activeRoomIds.Contains(x.RoomId) && x.Date >= from)
+                .Select(x => new SensorDataPoint { RoomId = x.RoomId, Temperature = x.Temperature, Humidity = x.Humidity })
+                .ToListAsync();
+
+            return points
+                .GroupBy(x => x.RoomId)
+                .Where(group => SensorStatusCalculator.SendsOnlyZeros(group))
+                .Select(group => group.Key)
+                .ToList();
         }
 
         private static string NormalizeScheduleType(string? value) => value?.Trim().ToLowerInvariant() ?? string.Empty;

@@ -14,8 +14,9 @@ import type {
 export const sensorStatusOrder: Record<SensorStatus, number> = {
   violation: 0,
   pending: 1,
-  ok: 2,
-  inactive: 3,
+  broken: 2,
+  ok: 3,
+  inactive: 4,
 };
 
 export function getSensorStatus(sensor: Pick<SensorRow, "actual" | "state">): SensorStatus {
@@ -31,6 +32,10 @@ export function getSensorStatus(sensor: Pick<SensorRow, "actual" | "state">): Se
 
   if (state === "pending") {
     return "pending";
+  }
+
+  if (state === "broken") {
+    return "broken";
   }
 
   return "violation";
