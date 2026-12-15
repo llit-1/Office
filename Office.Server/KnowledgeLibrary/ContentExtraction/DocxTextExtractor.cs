@@ -31,6 +31,7 @@ public static class DocxTextExtractor
                 paragraphHasText = true;
             }
             if (paragraphHasText) output.Append(' ');
+            if (output.Length > KnowledgeLibraryContentExtractor.MaxContentLength) break;
         }
 
         var result = System.Text.RegularExpressions.Regex.Replace(output.ToString(), @"\s+", " ").Trim();

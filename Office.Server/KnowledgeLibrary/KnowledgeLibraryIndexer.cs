@@ -74,7 +74,9 @@ public sealed class KnowledgeLibraryIndexer(
                 }
             }
 
-            db.OfficeKnowledgeDocuments.RemoveRange(existing.Values);
+            // Непрочитанное не значит удалённое: вместе с документом каскадом уходят избранное и история сотрудников.
+            var unreadable = scanErrors.Select(x => NormalizeRelativePath(section.RootPath, x.Path)).ToList();
+            db.OfficeKnowledgeDocuments.RemoveRange(existing.Values.Where(x => !IsUnreadable(x.RelativePath, unreadable)));
 
             var oldErrors = await db.OfficeKnowledgeIndexErrors.Where(x => x.SectionId == sectionId).ToListAsync(cancellationToken);
             db.OfficeKnowledgeIndexErrors.RemoveRange(oldErrors);
@@ -105,6 +107,19 @@ public sealed class KnowledgeLibraryIndexer(
         }
     }
 
+    /// <summary>Путь не прочитался сам, лежит в непрочитанной папке или ведёт к ней.</summary>
+    private static bool IsUnreadable(string relativePath, IEnumerable<string> unreadable) =>
+        unreadable.Any(failed => failed == "."
+            || relativePath.Equals(failed, StringComparison.OrdinalIgnoreCase)
+            || relativePath.StartsWith(failed + "/", StringComparison.OrdinalIgnoreCase)
+            || failed.StartsWith(relativePath + "/", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>У пропавшего объекта атрибуты равны -1, и без проверки он сошёл бы за скрытый.</summary>
+    private static FileAttributes ReadAttributes(FileSystemInfo info) =>
+        (int)info.Attributes == -1
+            ? throw new IOException("Объект стал недоступен во время чтения папки.")
+            : info.Attributes;
+
     private static void ScanDirectory(
         string root,
         string current,
@@ -133,7 +148,7 @@ public sealed class KnowledgeLibraryIndexer(
             try
             {
                 var info = new DirectoryInfo(directory);
-                if ((info.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0)
+                if ((ReadAttributes(info) & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0)
                     continue;
 
                 var relativePath = NormalizeRelativePath(root, directory);
@@ -155,7 +170,7 @@ public sealed class KnowledgeLibraryIndexer(
             try
             {
                 var info = new FileInfo(file);
-                if ((info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0)
+                if ((ReadAttributes(info) & (FileAttributes.Hidden | FileAttributes.System)) != 0)
                     continue;
 
                 var relativePath = NormalizeRelativePath(root, file);

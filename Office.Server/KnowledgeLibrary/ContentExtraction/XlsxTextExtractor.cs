@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Text;
-using System.Xml.Linq;
 
 namespace Office.Server.KnowledgeLibrary.ContentExtraction;
 
@@ -20,30 +19,28 @@ public static class XlsxTextExtractor
 
         var output = new StringBuilder();
 
-        var sharedStrings = ZipXmlHelper.ReadEntryAsXml(archive, "xl/sharedStrings.xml");
-        if (sharedStrings?.Root is not null)
+        // Файл читается по элементу и бросается, как только набран лимит текста для базы.
+        bool Collect(ZipArchiveEntry entry, long maxBytes, string elementName)
         {
-            foreach (var si in sharedStrings.Root.Elements().Where(e => e.Name.LocalName == "si"))
+            foreach (var element in ZipXmlHelper.StreamElements(entry, maxBytes, elementName))
             {
-                var text = string.Concat(si.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value));
+                cancellationToken.ThrowIfCancellationRequested();
+                var text = string.Concat(ZipXmlHelper.TextOf(element, "t"));
                 if (text.Length > 0) output.Append(text).Append(' ');
+                if (output.Length > KnowledgeLibraryContentExtractor.MaxContentLength) return false;
             }
+            return true;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        var sharedStrings = ZipXmlHelper.EntriesMatching(archive, name =>
+            string.Equals(name, "xl/sharedStrings.xml", StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
+        var hasRoom = sharedStrings is null || Collect(sharedStrings, ZipXmlHelper.MaxSharedStringsBytes, "si");
+
         foreach (var entry in ZipXmlHelper.EntriesMatching(archive, name =>
                      name.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
         {
-            XDocument sheet;
-            using (var stream = entry.Open())
-                sheet = XDocument.Load(stream);
-            if (sheet.Root is null) continue;
-
-            foreach (var inlineString in sheet.Root.Descendants().Where(e => e.Name.LocalName == "is"))
-            {
-                var text = string.Concat(inlineString.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value));
-                if (text.Length > 0) output.Append(text).Append(' ');
-            }
+            if (!hasRoom) break;
+            hasRoom = Collect(entry, ZipXmlHelper.MaxSheetBytes, "is");
         }
 
         var result = System.Text.RegularExpressions.Regex.Replace(output.ToString(), @"\s+", " ").Trim();

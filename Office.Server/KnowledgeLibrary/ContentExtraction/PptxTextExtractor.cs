@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Text;
-using System.Xml.Linq;
 
 namespace Office.Server.KnowledgeLibrary.ContentExtraction;
 
@@ -22,9 +21,8 @@ public static class PptxTextExtractor
                       || name.StartsWith("ppt/notesSlides/notesSlide", StringComparison.OrdinalIgnoreCase))
                      && name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
         {
-            XDocument slide;
-            using (var stream = entry.Open())
-                slide = XDocument.Load(stream);
+            if (output.Length > KnowledgeLibraryContentExtractor.MaxContentLength) break;
+            var slide = ZipXmlHelper.ReadAsXml(entry);
             if (slide.Root is null) continue;
 
             foreach (var text in ZipXmlHelper.TextOf(slide.Root, "t"))
