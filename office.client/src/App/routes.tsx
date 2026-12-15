@@ -3,6 +3,7 @@ import { Route, matchPath, type NavigateFunction, type NavigateOptions } from "r
 import RequireRole from "./RequireRole";
 import { deliveryRoles, deliveryMenuRoles, deliveryRequestRoles, cashRoles, cashQuickRoles, cashUpdateRoles, cashSectionRoles } from "../Pages/DeliveryMenu/sectionRoles";
 import { reportRoles } from "../Pages/Reports/reportRoles";
+import { ASSISTANT_ADMIN_ROLE, ASSISTANT_ROLES } from "../Pages/Assistant/assistantRoles";
 import { STUDY_MENU_EDITOR_ROLE, STUDY_MENU_PUBLIC_PATH } from "../Pages/StudyMenu/studyMenuRoles";
 import Login from "../Pages/Login/Login";
 import Main from "../Pages/Main/Main";
@@ -141,6 +142,8 @@ export const protectedRoutes: AppRouteConfig[] = [
   { path: "/KnowledgeLibrary", page: "KnowledgeLibrary/KnowledgeLibrary", role: ["KnowledgeLibrary_*", "KnowledgeLibraryAdmin"] },
   { path: "/StudyMenu", page: "StudyMenu/StudyMenu" },
   { path: "/StudyMenu/Edit", page: "StudyMenu/StudyMenuEditor", role: STUDY_MENU_EDITOR_ROLE },
+  { path: "/Assistant", page: "Assistant/Assistant", role: ASSISTANT_ROLES },
+  { path: "/Assistant/Limits", page: "Assistant/AssistantLimits", role: ASSISTANT_ADMIN_ROLE },
   { path: "Notifications", page: "Notifications/Notifications" },
   { path: "*", page: "NotFound/NotFound" },
 ];

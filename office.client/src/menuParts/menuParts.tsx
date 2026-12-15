@@ -15,6 +15,8 @@ import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import TvOutlinedIcon from "@mui/icons-material/TvOutlined";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import BakeryDiningOutlinedIcon from "@mui/icons-material/BakeryDiningOutlined";
+import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
+import { ASSISTANT_ROLES } from "../Pages/Assistant/assistantRoles";
 import { reportRoles } from "../Pages/Reports/reportRoles";
 
 export interface MenuPart {
@@ -130,5 +132,12 @@ export const menuParts: MenuPart[] = [
     Icon: BakeryDiningOutlinedIcon,
     path: "/StudyMenu",
     img: "/img/breads.svg",
+  },
+  {
+    name: "ИИ-ассистент",
+    Icon: SmartToyOutlinedIcon,
+    path: "/Assistant",
+    img: "/img/assistant.svg",
+    requiredRole: ASSISTANT_ROLES,
   },
 ];

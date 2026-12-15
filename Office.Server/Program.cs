@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Office.Server.Security;
 using Office.Server.KnowledgeLibrary;
@@ -152,6 +153,30 @@ builder.Services.AddScoped<Office.Server.StudyMenu.StudyMenuSchemaInitializer>()
 builder.Services.AddScoped<Office.Server.StudyMenu.TildaStudyMenuImporter>();
 builder.Services.AddSingleton<Office.Server.StudyMenu.StudyMenuPublicCache>();
 builder.Services.AddHttpClient(Office.Server.StudyMenu.TildaStudyMenuImporter.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<Office.Server.Assistant.AssistantSchemaInitializer>();
+builder.Services.Configure<Office.Server.Assistant.AssistantOptions>(builder.Configuration.GetSection(Office.Server.Assistant.AssistantOptions.SectionName));
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddScoped<Office.Server.Assistant.AssistantQuota>();
+builder.Services.AddScoped<Office.Server.Assistant.AssistantKnowledgeAccess>();
+builder.Services.AddScoped<Office.Server.Assistant.IAssistantConnector, Office.Server.Assistant.AssistantKnowledgeTools>();
+builder.Services.AddScoped<Office.Server.Assistant.IAssistantConnector, Office.Server.Assistant.Connectors.OrdersConnector>();
+builder.Services.AddScoped<Office.Server.Assistant.IAssistantConnector, Office.Server.Assistant.Connectors.TradePointsConnector>();
+builder.Services.AddScoped<Office.Server.Assistant.IAssistantConnector, Office.Server.Assistant.Connectors.FranchiseeReportsConnector>();
+builder.Services.AddScoped<Office.Server.Assistant.IAssistantConnector, Office.Server.Assistant.Connectors.ReportFilesConnector>();
+builder.Services.AddScoped<Office.Server.Assistant.IAssistantConnector, Office.Server.Assistant.Connectors.FileOutputConnector>();
+builder.Services.AddScoped<Office.Server.Assistant.AssistantConnectors>();
+builder.Services.AddScoped<Office.Server.Assistant.IAssistantModelClient, Office.Server.Assistant.OpenAiCompatibleAssistantClient>();
+// Прокси нужен, только если провайдера ИИ заблокируют: тогда его адрес задаётся в Assistant:ProxyUrl.
+builder.Services
+    .AddHttpClient(Office.Server.Assistant.OpenAiCompatibleAssistantClient.HttpClientName, client =>
+        client.Timeout = TimeSpan.FromSeconds(Math.Max(30, builder.Configuration.GetValue<int?>("Assistant:TimeoutSeconds") ?? 300)))
+    .ConfigurePrimaryHttpMessageHandler(() =>
+    {
+        var proxyUrl = builder.Configuration["Assistant:ProxyUrl"];
+        return string.IsNullOrWhiteSpace(proxyUrl)
+            ? new SocketsHttpHandler()
+            : new SocketsHttpHandler { Proxy = new System.Net.WebProxy(proxyUrl), UseProxy = true };
+    });
 builder.Services.AddScoped<Office.Server.Locations.LocationSchemaInitializer>();
 builder.Services.AddScoped<Office.Server.VideoDevices.VideoDeviceHeartbeatSchemaInitializer>();
 builder.Services.AddScoped<Office.Server.TablePresets.TablePresetSchemaInitializer>();
@@ -343,6 +368,16 @@ try
 catch (Exception ex)
 {
     app.Logger.LogError(ex, "Knowledge library schema initialization failed. The rest of Office will continue to start.");
+}
+
+try
+{
+    await using var assistantScope = app.Services.CreateAsyncScope();
+    await assistantScope.ServiceProvider.GetRequiredService<Office.Server.Assistant.AssistantSchemaInitializer>().InitializeAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Assistant schema initialization failed. The rest of Office will continue to start.");
 }
 
 try

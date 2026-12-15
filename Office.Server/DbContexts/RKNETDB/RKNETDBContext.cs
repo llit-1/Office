@@ -189,6 +189,19 @@ namespace Office.Server.DbContexts.RKNETDB
                 .HasForeignKey<OfficeStudyMenuImage>(x => x.ItemId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            modelBuilder.Entity<OfficeAssistantMessage>()
+                .HasOne(x => x.Chat)
+                .WithMany(x => x.Messages)
+                .HasForeignKey(x => x.ChatId)
+                .OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<OfficeAssistantAttachment>()
+                .HasOne(x => x.Message)
+                .WithMany(x => x.Attachments)
+                .HasForeignKey(x => x.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<OfficeAssistantUsage>()
+                .HasKey(x => new { x.UserId, x.Month });
+
             // ===== OfficeOrder* =====
             // В БД внешние ключи заказов без каскада (ON DELETE NO ACTION).
             modelBuilder.Entity<OfficeOrderLocationRule>()
@@ -311,6 +324,12 @@ namespace Office.Server.DbContexts.RKNETDB
         public DbSet<OfficeStudyMenuItem> OfficeStudyMenuItems { get; set; }
         public DbSet<OfficeStudyMenuItemCategory> OfficeStudyMenuItemCategories { get; set; }
         public DbSet<OfficeStudyMenuImage> OfficeStudyMenuImages { get; set; }
+        public DbSet<OfficeAssistantChat> OfficeAssistantChats { get; set; } // ИИ-ассистент
+        public DbSet<OfficeAssistantMessage> OfficeAssistantMessages { get; set; }
+        public DbSet<OfficeAssistantAttachment> OfficeAssistantAttachments { get; set; }
+        public DbSet<OfficeAssistantQuota> OfficeAssistantQuotas { get; set; }
+        public DbSet<OfficeAssistantUsage> OfficeAssistantUsage { get; set; }
+        public DbSet<OfficeAssistantFile> OfficeAssistantFiles { get; set; }
         public DbSet<OfficeReportSetting> OfficeReportSettings { get; set; } // ссылки раздела «Отчёты»
         public DbSet<SaleObject> SaleObjects { get; set; } // позиции чеков R-Keeper
         public DbSet<SaleObjectAgregator> SaleObjectsAgregators { get; set; } // позиции заказов агрегаторов
