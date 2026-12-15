@@ -21,12 +21,6 @@ import styles from "../../OrdersSettings.module.css";
 
 const PAGE_SIZE = 100;
 
-const stateOptions = [
-  { value: "all", label: "Все позиции" },
-  { value: "on", label: "Только включённые" },
-  { value: "off", label: "Только выключенные" },
-];
-
 export default function CatalogSection({ base }: { base: OrdersBootstrap }) {
   const [ruleId, setRuleId] = useState(base.rules[0]?.id ?? 0);
   const rule = base.rules.find((candidate) => candidate.id === ruleId);
@@ -60,12 +54,13 @@ function CatalogEditor({ rule, ruleSwitch }: { rule: OrderRule; ruleSwitch: Reac
   const [groupId, setGroupId] = useState(0);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const [state, setState] = useState("all");
+  // выключенные позиции по умолчанию скрыты
+  const [showOff, setShowOff] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [itemModal, setItemModal] = useState<CatalogItem | null>(null);
 
-  useEffect(() => { setLimit(PAGE_SIZE); }, [groupId, deferredQuery, state]);
+  useEffect(() => { setLimit(PAGE_SIZE); }, [groupId, deferredQuery, showOff]);
 
   const run = useCallback(async (action: () => Promise<unknown>, success?: string) => {
     try {
@@ -85,14 +80,26 @@ function CatalogEditor({ rule, ruleSwitch }: { rule: OrderRule; ruleSwitch: Reac
     [groups],
   );
   const groupNameById = useMemo(() => new Map(groups.map((group) => [group.id, group.name])), [groups]);
+  const shown = useMemo(() => (showOff ? items : items.filter((item) => item.isActive)), [items, showOff]);
+  // в фильтре групп — только группы, где есть что показать, со счётчиком показанных
+  const groupChips = useMemo(
+    () => groups
+      .map((group) => ({ id: group.id, name: group.name, count: shown.filter((item) => item.groupId === group.id).length }))
+      .filter((group) => group.count > 0),
+    [groups, shown],
+  );
+
+  // группа могла пропасть из фильтра: все её позиции выключили или скрыли
+  useEffect(() => {
+    if (groupId !== 0 && !groupChips.some((group) => group.id === groupId)) setGroupId(0);
+  }, [groupChips, groupId]);
 
   const visible = useMemo(() => {
     const needle = deferredQuery.trim().toLocaleLowerCase("ru-RU");
-    return items.filter((item) =>
+    return shown.filter((item) =>
       (groupId === 0 || item.groupId === groupId)
-      && (state === "all" || (state === "on") === item.isActive)
       && (!needle || `${item.name} ${item.rkcode ?? ""}`.toLocaleLowerCase("ru-RU").includes(needle)));
-  }, [deferredQuery, groupId, items, state]);
+  }, [deferredQuery, groupId, shown]);
 
   if (!catalog) {
     return (
@@ -135,23 +142,23 @@ function CatalogEditor({ rule, ruleSwitch }: { rule: OrderRule; ruleSwitch: Reac
             <span className={shared.srOnly}>Поиск по позициям</span>
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Название или код" />
           </label>
-          <Select label="Состояние" hideLabel wrapperClassName={`${shared.compactField} ${styles.stateFilter}`} options={stateOptions} value={state} onChange={(event) => setState(event.target.value)} />
+          <Checkbox size="sm" label="Показывать выключенные" labelClassName={styles.stateFilter} checked={showOff} onChange={(event) => setShowOff(event.target.checked)} />
           <Button variant="primary" leadingIcon={<AddRoundedIcon />} disabled={groups.length === 0} onClick={() => setItemModal(newItem())}>
             Добавить позицию
           </Button>
         </div>
 
         {/* одна группа — фильтровать нечего */}
-        {groups.length > 1 ? (
+        {groupChips.length > 1 ? (
           <div className={`${shared.chips} ${styles.groupChips}`} role="group" aria-label="Группы каталога">
             <button type="button" className={shared.chip} aria-pressed={groupId === 0} onClick={() => setGroupId(0)}>
               Все группы
-              <span className={shared.chipCount}>{items.length}</span>
+              <span className={shared.chipCount}>{shown.length}</span>
             </button>
-            {groups.map((group) => (
+            {groupChips.map((group) => (
               <button key={group.id} type="button" className={shared.chip} aria-pressed={groupId === group.id} onClick={() => setGroupId(group.id)}>
                 {group.name}
-                <span className={shared.chipCount}>{group.items.length}</span>
+                <span className={shared.chipCount}>{group.count}</span>
               </button>
             ))}
           </div>

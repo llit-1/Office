@@ -147,8 +147,8 @@
 }
 
 .stateFilter {
-  width: 210px;
   flex: none;
+  white-space: nowrap;
 }
 
 .bulk {
