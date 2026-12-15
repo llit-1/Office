@@ -141,4 +141,31 @@ public class UserControllerAdDeactivationTests
 
         Assert.All(new[] { 1, 2, 3, 5 }, id => Assert.Equal(1, Actual(db, id)));
     }
+
+    [Fact]
+    public async Task PartialAdAnswerSwitchesOffOnlyExplicitlyDisabledUsers()
+    {
+        using var db = Db();
+        db.OfficeUser.AddRange(Enumerable.Range(100, 10).Select(id => new OfficeUser { Id = id, Login = $"user{id}", Actual = 1 }));
+        db.SaveChanges();
+        var controller = Create(db, _ => new Dictionary<string, UserController.AdAccount>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ivanova"] = Enabled(),
+            ["fired"] = Disabled(),
+        });
+
+        await controller.GetAllUsers();
+
+        Assert.Equal(0, Actual(db, 2));
+        Assert.All(Enumerable.Range(100, 10).Append(3), id => Assert.Equal(1, Actual(db, id)));
+    }
+
+    [Fact]
+    public async Task TouchesNobodyWhenAdFindsOnlyInactiveUsers()
+    {
+        using var db = Db();
+        await Create(db, _ => new Dictionary<string, UserController.AdAccount> { ["waiting"] = Enabled() }).GetAllUsers();
+
+        Assert.All(new[] { 1, 2, 3, 5 }, id => Assert.Equal(1, Actual(db, id)));
+    }
 }

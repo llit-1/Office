@@ -42,6 +42,7 @@ namespace Office.Server.Controllers
         /// как при входе, только не дожидаясь входа. Активные учётки, которые в AD отключены или удалены,
         /// выключаются (Actual = 0) вместе с доступом в NX: портал сверяется с AD только при вводе пароля,
         /// а сессия продлевается по куке. Если AD не ответил или не нашёл никого, ничего не меняем.
+        /// Если не нашлось подозрительно много активных учёток, ненайденных не трогаем: похоже на неполный ответ AD.
         /// </summary>
         private async Task SyncUsersWithAdAsync()
         {
@@ -58,6 +59,12 @@ namespace Office.Server.Controllers
                 return;
 
             var logger = HttpContext?.RequestServices?.GetService<ILogger<UserController>>();
+            var active = users.Where(x => x.Actual == 1).ToList();
+            var missing = active.Count(x => !accounts.ContainsKey(x.Login.Trim()));
+            var trustMissing = missing < active.Count && missing <= Math.Max(MaxMissingAccounts, active.Count / 20);
+            if (!trustMissing)
+                logger?.LogWarning("AD did not return {Missing} of {Active} active users; the missing ones were left as they are.", missing, active.Count);
+
             foreach (var user in users)
             {
                 if (accounts.TryGetValue(user.Login.Trim(), out var account))
@@ -69,7 +76,7 @@ namespace Office.Server.Controllers
                     user.Position = account.Position?.Trim();
                 }
 
-                if (user.Actual != 1 || account is { Enabled: true })
+                if (user.Actual != 1 || account is { Enabled: true } || (account is null && !trustMissing))
                     continue;
 
                 user.Actual = 0;
@@ -90,6 +97,9 @@ namespace Office.Server.Controllers
             // Only what actually differs from the database is written.
             await _context.SaveChangesAsync();
         }
+
+        /// <summary>Столько активных учёток (или 5%, если это больше) могут разом пропасть из AD на самом деле.</summary>
+        private const int MaxMissingAccounts = 5;
 
         public sealed record AdAccount(bool Enabled, string? Surname, string? Name, string? Patronymic, string? Position);
 
