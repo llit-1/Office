@@ -40,8 +40,10 @@ public class UserAttentionControllerTests
                 new OfficeUser { Id = 3, Login = "allpoints", Actual = 1, DefaultLocations = 1, OfficeGroup = [Group(" calculator ")] },
                 new OfficeUser { Id = 4, Login = "haspoint", Actual = 1, OfficeGroup = [Group("NX")], Locations = [location] },
                 new OfficeUser { Id = 5, Login = "office", Actual = 1, OfficeGroup = [Group("Users")] },
-                new OfficeUser { Id = 6, Login = "inactive", Actual = 0 });
-            foreach (var id in new[] { 1, 2, 3, 4, 5 }) LoggedIn(db, id, Today);
+                new OfficeUser { Id = 6, Login = "inactive", Actual = 0 },
+                // Factory cameras are granted in Nx by hand, so NX alone does not need points.
+                new OfficeUser { Id = 7, Login = "factorynx", Actual = 1, OfficeGroup = [Group("NX", "Sensors", "KnowledgeLibrary")] });
+            foreach (var id in new[] { 1, 2, 3, 4, 5, 7 }) LoggedIn(db, id, Today);
         });
         using (db)
         {
