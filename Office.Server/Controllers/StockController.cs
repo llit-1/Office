@@ -737,6 +737,9 @@ namespace Office.Server.Controllers
                 return BadRequest(new { message = "Название категории обязательно" });
             }
 
+            if (await CreatesCategoryCycleAsync(id, categoryData.Parent))
+                return CategoryCycle();
+
             category.Name = categoryData.Name.Trim();
             category.Parent = categoryData.Parent;
             category.Actual = categoryData.Actual ?? category.Actual;
@@ -771,6 +774,9 @@ namespace Office.Server.Controllers
                 return BadRequest(new { message = "Некорректное значение Actual" });
             }
 
+            if (await CreatesCategoryCycleAsync(id, categoryData.Parent))
+                return CategoryCycle();
+
             category.Name = categoryData.Name.Trim();
             category.Parent = categoryData.Parent;
             category.Actual = actualValue;
@@ -784,6 +790,28 @@ namespace Office.Server.Controllers
 
             await _context.SaveChangesAsync();
             return Ok(new { message = "Категория обновлена успешно" });
+        }
+
+        private BadRequestObjectResult CategoryCycle() =>
+            BadRequest(new { message = "Категорию нельзя вложить в саму себя или в свою подкатегорию." });
+
+        /// <summary>Новый родитель это сама категория или кто-то из её потомков.</summary>
+        private async Task<bool> CreatesCategoryCycleAsync(int id, int? parentId)
+        {
+            if (parentId is null)
+                return false;
+
+            var parents = await _context.WarehouseCategories.AsNoTracking()
+                .Where(x => x.Id.HasValue)
+                .Select(x => new { Id = x.Id!.Value, x.Parent })
+                .ToDictionaryAsync(x => x.Id, x => x.Parent);
+            var visited = new HashSet<int>();
+            for (var current = parentId; current is int currentId && visited.Add(currentId); current = parents.GetValueOrDefault(currentId))
+            {
+                if (currentId == id)
+                    return true;
+            }
+            return false;
         }
 
         // Удалить категорию
@@ -885,10 +913,12 @@ namespace Office.Server.Controllers
 
             var children = allCategories.Where(x => x.Parent == id).ToList();
 
+            // Цикл в старых данных не должен уронить процесс: каждая категория попадает в дерево один раз.
+            var visited = new HashSet<int> { id };
             var tree = new List<CategoriesHierarchy>();
-            foreach (var child in children)
+            foreach (var child in children.Where(x => x.Id is int childId && visited.Add(childId)))
             {
-                tree.Add(BuildTree(child, dict));
+                tree.Add(BuildTree(child, dict, visited));
             }
 
             return new CategoriesHierarchyWithCategoryID
@@ -898,7 +928,7 @@ namespace Office.Server.Controllers
             };
         }
 
-        private static CategoriesHierarchy BuildTree(WarehouseCategories category, Dictionary<int, WarehouseCategories> all)
+        private static CategoriesHierarchy BuildTree(WarehouseCategories category, Dictionary<int, WarehouseCategories> all, HashSet<int> visited)
         {
             var node = new CategoriesHierarchy
             {
@@ -910,9 +940,9 @@ namespace Office.Server.Controllers
             if (category.Id.HasValue)
             {
                 var children = all.Values.Where(x => x.Parent == category.Id).ToList();
-                foreach (var child in children)
+                foreach (var child in children.Where(x => x.Id is int childId && visited.Add(childId)))
                 {
-                    node.Categories.Add(BuildTree(child, all));
+                    node.Categories.Add(BuildTree(child, all, visited));
                 }
             }
 

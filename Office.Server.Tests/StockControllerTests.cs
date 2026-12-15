@@ -430,4 +430,44 @@ public class StockControllerTests
         Assert.Equal("ivanov", body.RootElement.GetProperty("user").GetString());
         Assert.Equal("ABC".PadLeft(24, '0'), body.RootElement.GetProperty("id").GetString());
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task CategoryCannotBeMovedIntoItselfOrItsDescendant(int parent)
+    {
+        using var fixture = Create();
+
+        Assert.IsType<BadRequestObjectResult>(await fixture.Controller.UpdateCategory(
+            1, new StockController.CategoryUpsertDto { Name = "Техника", Parent = parent }));
+        Assert.IsType<BadRequestObjectResult>(await fixture.Controller.UpdateCategoryForm(
+            1, new StockController.CategoryFormDto { Name = "Техника", Actual = "1", Parent = parent }));
+
+        Assert.Null(fixture.Db.WarehouseCategories.AsNoTracking().Single(x => x.Id == 1).Parent);
+    }
+
+    [Fact]
+    public async Task CategoryMovesToAnotherBranch()
+    {
+        using var fixture = Create();
+
+        Assert.IsType<OkObjectResult>(await fixture.Controller.UpdateCategory(
+            3, new StockController.CategoryUpsertDto { Name = "Lenovo T14", Parent = 1 }));
+
+        Assert.Equal(1, fixture.Db.WarehouseCategories.AsNoTracking().Single(x => x.Id == 3).Parent);
+    }
+
+    [Fact]
+    public async Task TreeSurvivesCycleAlreadyStoredInTheDatabase()
+    {
+        using var fixture = Create();
+        fixture.Db.WarehouseCategories.Single(x => x.Id == 1).Parent = 3;
+        await fixture.Db.SaveChangesAsync();
+
+        var tree = (await fixture.Controller.GetCategoryTree(1)).Value!;
+
+        var laptops = Assert.Single(tree.Categories);
+        Assert.Equal(2, laptops.Id);
+        Assert.Empty(Assert.Single(laptops.Categories).Categories);
+    }
 }
