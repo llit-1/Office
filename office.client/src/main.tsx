@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider, useDispatch, useSelector } from "react-redux";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -24,7 +24,16 @@ import StartupScreen from "./Components/StartupScreen/StartupScreen";
 import "@fontsource-variable/roboto-condensed";
 import "./styles/design-tokens.css";
 
-const bootStartedAt = (window as Window & { __officeBootStartedAt?: number }).__officeBootStartedAt
+// Пауза перед повторной проверкой сессии растёт: 5, 10, 20, 40 секунд, дальше раз в минуту.
+// Без этого вкладка, которая получает от сервера ошибку, шлёт запрос каждые 5 секунд бесконечно.
+const STARTUP_RETRY_BASE_MS = 5_000;
+const STARTUP_RETRY_MAX_MS = 60_000;
+
+function startupRetryDelay(failures: number) {
+  return Math.min(STARTUP_RETRY_BASE_MS * 2 ** Math.max(0, failures - 1), STARTUP_RETRY_MAX_MS);
+}
+
+const bootStartedAt =(window as Window & { __officeBootStartedAt?: number }).__officeBootStartedAt
   ?? performance.now();
 
 setSessionIdentityChangeHandler((path) => reloadAsAnotherUser(persistor, path));
@@ -48,6 +57,7 @@ function StartupChecker() {
   const initialized = useSelector((s: RootState) => s.auth.initialized);
   const [startupError, setStartupError] = useState<string | null>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
+  const failedAttempts = useRef(0);
   const isAnonymousPage = isAnonymousPath(location.pathname);
 
   useEffect(() => {
@@ -74,16 +84,19 @@ function StartupChecker() {
           return;
         }
 
+        failedAttempts.current += 1;
         setStartupError("Сервер временно недоступен. Сессия сохранена, повторяем подключение…");
         retryTimer = window.setTimeout(() => {
           setRetryAttempt((current) => current + 1);
-        }, 5_000);
+        }, startupRetryDelay(failedAttempts.current));
         return;
       }
 
       if (cancelled) {
         return;
       }
+
+      failedAttempts.current = 0;
 
       if (session?.responseCode === 1 && session.token) {
         setStartupError(null);
@@ -135,6 +148,7 @@ function StartupChecker() {
       message={startupError}
       error
       onRetry={() => {
+        failedAttempts.current = 0;
         setStartupError(null);
         setRetryAttempt((current) => current + 1);
       }}
