@@ -929,6 +929,57 @@ namespace Office.Server.Controllers
             return Ok(new TTNameSyncDto { Name = name, Changed = true });
         }
 
+        /// <summary>
+        /// Привязывает к R-Keeper точку, заведённую без кода (код 0): ставит код и название оттуда.
+        /// Точку калькулятора по новому коду заводит или находит триггер Location_UPDATE.
+        /// </summary>
+        [HttpPost("{guid:guid}/link-rk")]
+        public async Task<IActionResult> LinkRk(Guid guid, [FromBody] TTLinkRkRequest request)
+        {
+            var location = await _context.Locations.FirstOrDefaultAsync(x => x.Guid == guid);
+            if (location == null)
+            {
+                return NotFound(new { message = "ТТ не найдена." });
+            }
+
+            if (location.RKCode is int current && current > 0)
+            {
+                return Conflict(new { message = $"ТТ уже привязана к R-Keeper, код {current}." });
+            }
+
+            Rk7Restaurant? restaurant;
+            try
+            {
+                restaurant = await _rk7.Restaurants.AsNoTracking().FirstOrDefaultAsync(x => x.Sifr == request.RKCode);
+            }
+            catch (Exception exception) when (exception is DbException or InvalidOperationException)
+            {
+                _logger.LogWarning(exception, "RK7 restaurant {RKCode} could not be loaded.", request.RKCode);
+                return Rk7Unavailable();
+            }
+
+            if (Rk7Name(restaurant) is not string name)
+            {
+                return BadRequest(new { message = "Этой ТТ нет в R-Keeper. Обновите страницу и выберите заново." });
+            }
+
+            if (await _context.Locations.AnyAsync(x => x.RKCode == request.RKCode))
+            {
+                return Conflict(new { message = $"ТТ с кодом RK {request.RKCode} уже добавлена." });
+            }
+
+            location.RKCode = request.RKCode;
+            location.Name = name;
+            if (await LoadActualLocationVersionAsync(guid) is LocationVersion actual)
+            {
+                var version = await _context.LocationVersions.FirstAsync(x => x.Guid == actual.Guid);
+                version.Name = name;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { rkCode = request.RKCode, name });
+        }
+
         [HttpPut("{guid:guid}")]
         public async Task<IActionResult> Update(Guid guid, [FromBody] TTUpdateRequest request)
         {
@@ -1413,6 +1464,12 @@ namespace Office.Server.Controllers
             public List<RestaurantOptionDto> Restaurants { get; set; } = [];
             public List<LocationTypeDto> LocationTypes { get; set; } = [];
             public List<LookupItemDto> Entities { get; set; } = [];
+        }
+
+        public class TTLinkRkRequest
+        {
+            [Range(1, int.MaxValue)]
+            public int RKCode { get; set; }
         }
 
         public class TTCreateRequest : TTFieldsRequest

@@ -362,6 +362,30 @@ public class TTControllerTradePointTests
     }
 
     [Fact]
+    public async Task LinksPointWithoutRkCodeToFreeRestaurantOnce()
+    {
+        using var fixture = Create();
+        await fixture.Controller.Create(NewPoint(1001, 555));
+        var point = new Location { Guid = Guid.NewGuid(), Name = "ТЦ Парнас", RKCode = 0, Actual = 1, LocationTypeGuid = BakeryType };
+        fixture.Db.Locations.Add(point);
+        fixture.Db.LocationVersions.Add(new LocationVersion { Guid = Guid.NewGuid(), LocationGuid = point.Guid, Name = "ТЦ Парнас", Actual = 1 });
+        fixture.Db.SaveChanges();
+
+        Assert.IsType<BadRequestObjectResult>(await fixture.Controller.LinkRk(point.Guid, new() { RKCode = 9999 }));
+        Assert.IsType<ConflictObjectResult>(await fixture.Controller.LinkRk(point.Guid, new() { RKCode = 1001 }));
+        Assert.Equal(0, point.RKCode);
+
+        Assert.IsType<OkObjectResult>(await fixture.Controller.LinkRk(point.Guid, new() { RKCode = 1002 }));
+        Assert.Equal(1002, point.RKCode);
+        Assert.Equal("Лесной 20", point.Name);
+        Assert.Equal("Лесной 20", fixture.Db.LocationVersions.Single(x => x.LocationGuid == point.Guid).Name);
+
+        // A linked code is not re-linked: the calculator and sales already follow it.
+        Assert.IsType<ConflictObjectResult>(await fixture.Controller.LinkRk(point.Guid, new() { RKCode = 1004 }));
+        Assert.Equal(1002, point.RKCode);
+    }
+
+    [Fact]
     public async Task NewRequisitesVersionClosesCurrentOnItsBeginDateAndKeepsRkFields()
     {
         using var fixture = Create();

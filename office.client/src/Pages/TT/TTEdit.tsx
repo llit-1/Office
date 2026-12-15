@@ -10,9 +10,11 @@ import LocalShippingOutlinedIcon from "@mui/icons-material/LocalShippingOutlined
 import CheckCircleOutlineOutlinedIcon from "@mui/icons-material/CheckCircleOutlineOutlined";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import SyncRoundedIcon from "@mui/icons-material/SyncRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
 import Input from "../../Components/Input/Input";
 import Button from "../../Components/Button/Button";
 import LoadingSpinner from "../../Components/LoadingSpinner/LoadingSpinner";
+import Modal from "../../Components/Modal/Modal";
 import Select from "../../Components/Select/Select";
 import Toggle from "../../Components/Toggle/Toggle";
 import { callApi, get, getFriendlyErrorMessage, post, put } from "../../Services/api";
@@ -150,6 +152,11 @@ export default function TTEdit() {
   const [nxGroups, setNxGroups] = useState<NxGroup[] | null>(null);
   const [nxFailed, setNxFailed] = useState(false);
   const [syncingName, setSyncingName] = useState(false);
+  // привязка к R-Keeper точки, заведённой с кодом 0: null — диалог закрыт
+  const [linkOptions, setLinkOptions] = useState<RestaurantOption[] | null>(null);
+  const [linkCode, setLinkCode] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false);
   const [versionGuid, setVersionGuid] = useState("");
   const [retry, setRetry] = useState(0);
   // перечитать после сохранения без спиннера на всю страницу
@@ -266,6 +273,31 @@ export default function TTEdit() {
     setValue("name", result.data.name);
     setNameOutdated(false);
   };
+  const openLink = async () => {
+    setLinkCode("");
+    setLinkError(null);
+    setLinkOptions([]);
+    const result = await callApi(get<TTCreateLookups>("/TT/new"));
+    if (result.ok) setLinkOptions(result.data.restaurants ?? []);
+    else setLinkError(getFriendlyErrorMessage(result.error));
+  };
+  const linkRk = async () => {
+    if (!id || !linkCode || linking) return;
+    setLinking(true);
+    setLinkError(null);
+    const result = await callApi(post<{ rkCode: number; name: string }>(`/TT/${id}/link-rk`, { rkCode: Number(linkCode) }));
+    setLinking(false);
+    if (!result.ok) {
+      setLinkError(getFriendlyErrorMessage(result.error));
+      return;
+    }
+    setLinkOptions(null);
+    setValue("rkCode", String(result.data.rkCode));
+    setValue("name", result.data.name);
+    setNameOutdated(false);
+  };
+  const rkCodeValue = watch("rkCode");
+  const canLinkRk = !isCreate && (!rkCodeValue || rkCodeValue === "0");
   const current = currentRequisite(requisites);
   const nxLayout = watch("nxLayout");
   const nxOptions = [
@@ -502,7 +534,26 @@ export default function TTEdit() {
             )}
           </div>
           <div className={styles.codes}>
-            <Input label="Код RK" readOnly disabled value={watch("rkCode")} />
+            <Input
+              label="Код RK"
+              readOnly
+              disabled
+              value={rkCodeValue}
+              endAdornment={
+                canLinkRk ? (
+                  <button
+                    type="button"
+                    className={styles.iconAction}
+                    title="Привязать к R-Keeper"
+                    aria-label="Привязать к R-Keeper"
+                    disabled={saving}
+                    onClick={() => void openLink()}
+                  >
+                    <LinkRoundedIcon />
+                  </button>
+                ) : undefined
+              }
+            />
             <div className={styles.field}>
               <Input
                 label="Код ТТ"
@@ -536,6 +587,30 @@ export default function TTEdit() {
               />
             )}
           </div>
+          {!isCreate && (
+            <Modal isOpen={linkOptions !== null} onClose={() => setLinkOptions(null)} title="Привязать к R-Keeper" size="sm">
+              <div className={styles.requisitesDialog}>
+                <div className={styles.field}>
+                  <Select
+                    name="linkRkCode"
+                    label="ТТ из R-Keeper"
+                    value={linkCode}
+                    options={(linkOptions ?? []).map((item) => ({ value: String(item.rkCode), label: restaurantLabel(item) }))}
+                    placeholder="Выберите ТТ"
+                    search
+                    onChange={(event) => setLinkCode(event.target.value)}
+                  />
+                  {linkError && <span className={styles.fieldError} role="alert">{linkError}</span>}
+                </div>
+                <div className={styles.requisitesDialogActions}>
+                  <Button variant="secondary" onClick={() => setLinkOptions(null)}>Отмена</Button>
+                  <Button variant="primary" disabled={!linkCode || linking} loading={linking} onClick={() => void linkRk()}>
+                    Привязать
+                  </Button>
+                </div>
+              </div>
+            </Modal>
+          )}
           {!isCreate && (
             <RequisitesDialogs
               open={dialog}

@@ -264,6 +264,38 @@ describe("TT editing", () => {
     expect(screen.queryByText(/В R-Keeper:/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
   });
+  it("links a point without an RK code to a free R-Keeper restaurant", async () => {
+    let linked = false;
+    api.get.mockImplementation(async (url: string) => ({
+      ok: true,
+      data:
+        url === "/TT/new"
+          ? { restaurants: [{ rkCode: 1025739, code: 5, name: "Савушкина 7", status: 3 }], locationTypes: [], entities: [] }
+          : { ...model, name: linked ? "Савушкина 7" : "Савушкина", rkCode: linked ? 1025739 : 0 },
+    }));
+    api.post.mockImplementation(async () => {
+      linked = true;
+      return { ok: true, data: { rkCode: 1025739, name: "Савушкина 7" } };
+    });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Привязать к R-Keeper" }));
+    const select = await waitFor(() => {
+      const element = document.querySelector<HTMLSelectElement>('select[name="linkRkCode"]');
+      expect(element?.querySelector('option[value="1025739"]')).not.toBeNull();
+      return element!;
+    });
+    fireEvent.change(select, { target: { value: "1025739" } });
+    fireEvent.click(screen.getByRole("button", { name: "Привязать" }));
+    await waitFor(() => expect(screen.getByLabelText("Код RK")).toHaveValue("1025739"));
+    expect(api.post).toHaveBeenCalledWith("/TT/point/link-rk", { rkCode: 1025739 });
+    expect(screen.getByLabelText("Название")).toHaveValue("Савушкина 7");
+    expect(screen.queryByRole("button", { name: "Привязать к R-Keeper" })).not.toBeInTheDocument();
+  });
+  it("does not offer linking when the point already has an RK code", async () => {
+    mount();
+    await screen.findByLabelText("Код RK");
+    expect(screen.queryByRole("button", { name: "Привязать к R-Keeper" })).not.toBeInTheDocument();
+  });
   it("enables saving for a requisites change alone and can undo it", async () => {
     mount();
     await screen.findByLabelText("Код OBD");
