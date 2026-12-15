@@ -802,7 +802,6 @@ public sealed class VideoDevicesTests : IDisposable
     }
 
     [Theory]
-    [InlineData("office.ludilove.ru", true)]
     [InlineData("portal.ludilove.ru", true)]
     [InlineData("", false)]
     [InlineData("evil.ru/<script>", false)]

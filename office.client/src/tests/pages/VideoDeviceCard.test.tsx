@@ -96,7 +96,7 @@ describe("диагностика приставки", () => {
     networkType: "wifi",
     wifiRssi: -82,
     downloadKbps: 2048,
-    portalHost: "office.ludilove.ru",
+    portalHost: "portal.ludilove.ru",
   };
 
   it("много проблем — карточка выделена, на плашке их число, кнопка диагностики подсвечена", () => {
