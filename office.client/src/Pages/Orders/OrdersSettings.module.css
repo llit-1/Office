@@ -244,6 +244,39 @@
   white-space: nowrap;
 }
 
+/* ===== Дата доставки ===== */
+
+.offsetHead,
+.offsetRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+}
+
+.offsetHead {
+  min-height: var(--control-height-md);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.offsetRow {
+  min-height: 52px;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.offsetRow:last-of-type {
+  border-bottom: 0;
+}
+
+.offsetStore {
+  overflow-wrap: anywhere;
+}
+
 /* ===== Адаптив ===== */
 
 @media (max-width: 900px) {
@@ -292,6 +325,15 @@
 }
 
 @media (max-width: 640px) {
+  .offsetHead {
+    display: none;
+  }
+
+  .offsetRow {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3);
+  }
+
   .formGrid,
   .accessStores {
     grid-template-columns: minmax(0, 1fr);

@@ -518,12 +518,17 @@ it("настройки администратора — каталог: пози
   const table = await screen.findByRole("table", { name: "Позиции" });
   expect(screen.getByText("Настройки")).toBeInTheDocument();
   expect(calls(/items$/)[0].url).toBe(`/Order/rules/${DAILY}/items`);
-  // в каталоге настроек видны и выключенные позиции
-  expect(within(table).getByText("Круассан")).toBeInTheDocument();
+  // выключенные позиции скрыты, пока не отмечен флажок
+  expect(within(table).queryByText("Круассан")).not.toBeInTheDocument();
   expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent).filter(Boolean)).toEqual([
     "Выбрать все позиции в списке", "Позиция", "Кратность", "Собств.", "Вкл.",
   ]);
   // группы — только фильтр
+  expect(within(screen.getByRole("group", { name: "Группы каталога" })).getAllByRole("button").map((chip) => chip.textContent)).toEqual([
+    "Все группы4", "Заморозка2", "Напитки2",
+  ]);
+  await user.click(screen.getByRole("checkbox", { name: "Показывать выключенные" }));
+  expect(within(table).getByText("Круассан")).toBeInTheDocument();
   expect(within(screen.getByRole("group", { name: "Группы каталога" })).getAllByRole("button").map((chip) => chip.textContent)).toEqual([
     "Все группы5", "Заморозка3", "Напитки2",
   ]);
@@ -553,6 +558,49 @@ it("настройки администратора — каталог: пози
   expect(calls(/^PUT/)[1]).toMatchObject({ url: "/Order/items/1", body: { rkcode: 100, step: 12.5, avaliableForNative: 0, actual: 1 } });
   expect(calls(/^PUT/)[1].body).not.toHaveProperty("avaliableForFranchise");
   expect(show).toHaveBeenCalledWith("«Багет зерновой» сохранена", expect.objectContaining({ severity: "success" }));
+});
+
+it("сдвиг доставки доступен только администратору раздела", async () => {
+  renderOrders("/Orders/delivery", ["Order_man"]);
+  expect(await screen.findByRole("heading", { name: "Выберите тип заказа" })).toBeInTheDocument();
+  expect(screen.queryByText("Дата доставки")).not.toBeInTheDocument();
+  expect(calls(/shipment-offsets$/)).toHaveLength(0);
+});
+
+it("сдвиг доставки ставится точке отдельно для каждого типа заказа", async () => {
+  const user = userEvent.setup();
+  renderOrders("/Orders/delivery", ["OrdersTTAdmin"]);
+  await screen.findByRole("table", { name: "Торговые точки" });
+  await pickOption(user, "Тип заказа", "Еженедельный");
+
+  // закрытие в понедельник 12.10, доставка через два дня — в среду
+  const store = () => screen.getByRole("button", { name: "Сдвиг доставки: Невский 87" });
+  await waitFor(() => expect(store()).toHaveTextContent("Без сдвига · ср, 14.10"));
+  await pickOption(user, "Сдвиг доставки: Невский 87", "−2 дня · пн, 12.10");
+
+  await waitFor(() => expect(show).toHaveBeenCalledWith("«Невский 87»: сдвиг сохранён", expect.objectContaining({ severity: "success" })));
+  expect(calls(/^PUT/)).toMatchObject([{ url: `/Order/rules/${WEEKLY}/locations/${STORE_B}/shipment-offset`, body: { shipmentDayOffset: -2 } }]);
+  await waitFor(() => expect(store()).toBeEnabled());
+  expect(store()).toHaveTextContent("−2 дня · пн, 12.10");
+  expect(screen.getByRole("button", { name: "Сдвиг доставки: Парашютная 63" })).toHaveTextContent("Без сдвига");
+
+  await pickOption(user, "Тип заказа", "Регулярный (Завтра)");
+  await waitFor(() => expect(store()).toHaveTextContent("Без сдвига · сб, 10.10"));
+});
+
+it("сдвиг, который сервер не принял, возвращается к прежнему; поиск оставляет нужную точку", async () => {
+  const user = userEvent.setup();
+  renderOrders("/Orders/delivery", ["OrdersTTAdmin"]);
+  await screen.findByRole("table", { name: "Торговые точки" });
+
+  await user.type(screen.getByRole("searchbox", { name: "Поиск по торговым точкам" }), "невский");
+  await waitFor(() => expect(screen.queryByText("Тореза 9")).not.toBeInTheDocument());
+
+  server.put = () => Promise.reject(new Error("нет связи"));
+  await pickOption(user, "Сдвиг доставки: Невский 87", /^\+1 день/);
+
+  await waitFor(() => expect(show).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ severity: "error" })));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Сдвиг доставки: Невский 87" })).toHaveTextContent("Без сдвига"));
 });
 
 it("отмена заказа: без позиций он спрашивает подтверждение, отменяется и пропадает из списка", async () => {

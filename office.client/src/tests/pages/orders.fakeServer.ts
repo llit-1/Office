@@ -76,6 +76,8 @@ export function createFakeServer(now: () => number) {
   ];
   const orders: FakeOrder[] = [];
   const calls: FakeCall[] = [];
+  /** Сдвиги доставки точек: ключ — «тип/точка». */
+  const offsets = new Map<string, number>();
   let nextOrderId = 500;
   let nextItemId = 50;
   /** Роль пользователя: «Order_woman» видит только позиции с avaliableForNative = 1, администратор меняет и сформированные заказы. */
@@ -199,6 +201,22 @@ export function createFakeServer(now: () => number) {
 
     if (method === "GET" && (match = /^\/Order\/rules\/(\d+)\/items$/.exec(url))) {
       return groupsOf(items.filter((item) => item.ruleId === Number(match![1])));
+    }
+
+    if (method === "GET" && (match = /^\/Order\/rules\/(\d+)\/shipment-offsets$/.exec(url))) {
+      const rule = ruleOf(Number(match[1]));
+      return {
+        baseShipmentDateTime: shipmentOf(rule, occurrences(rule, now(), 1)[0]),
+        minOffset: rule.weekly ? -rule.shipmentDays : 0,
+        maxOffset: 14,
+        locations: locations.map((location) => ({ locationGuid: location.guid, name: location.name, shipmentDayOffset: offsets.get(`${rule.id}/${location.guid}`) ?? 0 })),
+      };
+    }
+
+    if (method === "PUT" && (match = /^\/Order\/rules\/(\d+)\/locations\/([0-9a-f-]+)\/shipment-offset$/.exec(url))) {
+      if (!locations.some((location) => location.guid === match![2])) fail(404, "Торговая точка не найдена.");
+      offsets.set(`${ruleOf(Number(match[1])).id}/${match[2]}`, (body as { shipmentDayOffset: number }).shipmentDayOffset);
+      return undefined;
     }
 
     if (method === "POST" && url === "/Order/items") {

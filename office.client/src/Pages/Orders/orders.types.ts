@@ -96,6 +96,16 @@ export interface OrderContents {
   lines: OrderLine[];
 }
 
+/** Сдвиги дня доставки по торговым точкам для одного типа заказа. */
+export interface DeliveryOffsets {
+  /** Ближайшая доставка без сдвига точки; null — сервер не смог её посчитать. */
+  baseShipment: ServerDateTime | null;
+  /** Допустимый сдвиг в днях: раньше min доставка опередила бы закрытие заказа. */
+  min: number;
+  max: number;
+  stores: (Store & { offset: number })[];
+}
+
 export interface OrderDraft {
   ruleId: number;
   storeGuid: string;

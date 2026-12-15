@@ -114,6 +114,7 @@ export const protectedRoutes: AppRouteConfig[] = [
   { path: "Help", page: "Help/Help" },
   { path: "FactoryNX", page: "FactoryNX/FactoryNX", role: "FactoryNX" },
   { path: "Orders", page: "Orders/Orders", role: ordersRoles },
+  { path: "/Orders/delivery", page: "Orders/Orders", role: "OrdersTTAdmin" },
   { path: "/Orders/settings", page: "Orders/Orders", role: "OrdersTTAdmin" },
   { path: "/Orders/order/:ruleId", page: "Orders/Orders", role: orderEditorRoles },
   { path: "FactoryPerson", page: "FactoryPerson/FactoryPerson", role: ["FactoryPerson", "FactoryPersonStaff"] },

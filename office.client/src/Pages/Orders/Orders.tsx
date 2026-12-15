@@ -14,18 +14,19 @@ import { useLoader, usePermissions } from "./useOrdersBase";
 import styles from "./Orders.module.css";
 
 const OrderEditorPage = lazy(() => import("./OrderEditorPage"));
-// настройки раздела — это каталог: расписание и дни доставки задаёт бэкенд
+// настройки администратора: каталог и сдвиг доставки по точкам; само расписание задаёт бэкенд
 const CatalogSection = lazy(() => import("./components/settings/CatalogSection"));
+const DeliverySection = lazy(() => import("./components/settings/DeliverySection"));
 
 type View =
-  | { kind: "list" | "settings" }
+  | { kind: "list" | "delivery" | "settings" }
   | { kind: "editor"; ruleId: number };
 
 function resolveView(pathname: string): View | null {
   const [section = "", param = ""] = pathname.replace(/^\/orders\/?/i, "").split("/");
   const key = section.toLowerCase();
   if (!key) return { kind: "list" };
-  if (key === "settings") return { kind: key };
+  if (key === "delivery" || key === "settings") return { kind: key };
   // order/:id типа заказа; торговая точка и дата формирования — в параметрах адреса
   if (key === "order" && Number(param) > 0) return { kind: "editor", ruleId: Number(param) };
   return null;
@@ -33,6 +34,7 @@ function resolveView(pathname: string): View | null {
 
 const tabs = [
   { kind: "list", label: "Заказы", path: "/Orders" },
+  { kind: "delivery", label: "Дата доставки", path: "/Orders/delivery" },
   { kind: "settings", label: "Настройки", path: "/Orders/settings" },
 ];
 
@@ -53,7 +55,7 @@ export default function Orders() {
   }, [dispatch, editing]);
 
   if (!view) return <Navigate to="/Orders" replace />;
-  if (view.kind === "settings" && !permissions.canConfigure) return <Navigate to="/Orders" replace />;
+  if (view.kind !== "list" && view.kind !== "editor" && !permissions.canConfigure) return <Navigate to="/Orders" replace />;
 
   if (!base.data) {
     return base.error ? (
@@ -81,7 +83,7 @@ export default function Orders() {
 
   return (
     <div className={styles.page}>
-      {/* вкладки нужны только тому, у кого есть вторая — «Настройки» */}
+      {/* остальные вкладки — только у администратора раздела */}
       {permissions.canConfigure ? (
         <div className={styles.tabs}>
           <TabNavigation
@@ -95,7 +97,7 @@ export default function Orders() {
         <OrdersListPage base={base.data} permissions={permissions} />
       ) : (
         <Suspense fallback={fallback}>
-          <CatalogSection base={base.data} />
+          {view.kind === "delivery" ? <DeliverySection base={base.data} /> : <CatalogSection base={base.data} />}
         </Suspense>
       )}
     </div>

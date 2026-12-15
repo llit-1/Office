@@ -19,6 +19,10 @@ export const mskToday = (now: Date) => new Date(now.getTime() + MSK_OFFSET_MS).t
 export const diffDays = (later: string, earlier: string) =>
   Math.round((Date.parse(`${later}T00:00:00Z`) - Date.parse(`${earlier}T00:00:00Z`)) / DAY_MS);
 
+/** Календарный день через days дней. */
+export const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
 /** Адрес редактора заказа: тип — в пути; торговая точка и дата формирования — в параметрах. */
 export function editorPath(ruleId: number, query: { store?: string | null; date?: ServerDateTime | null } = {}) {
   const search = new URLSearchParams();

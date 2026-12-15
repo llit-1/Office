@@ -116,10 +116,12 @@ public class OrderControllerTests
     public async Task GetRules_ReturnsRulesAndOnlyLocationsOfCurrentUser()
     {
         using var db = CreateDb();
-        var own = new Location { Guid = Guid.NewGuid(), Name = "Тореза 9", Actual = 1 };
+        var own = new Location { Guid = Guid.NewGuid(), Name = "Тореза 9", Actual = 1, AggregatorsCode = 12 };
         var user = new OfficeUser("shop", "Анна") { Id = 5, Actual = 1 };
         user.Locations.Add(own);
-        db.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "Невский 87", Actual = 1 });
+        // without the TT code the order cannot reach FranchOrders, so the point is not offered
+        user.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "Кабинет № 410", Actual = 1 });
+        db.Locations.Add(new Location { Guid = Guid.NewGuid(), Name = "Невский 87", Actual = 1, AggregatorsCode = 13 });
         db.OfficeUser.Add(user);
         db.SaveChanges();
 
@@ -277,6 +279,120 @@ public class OrderControllerTests
             : order.CreationDateTime.Date.AddDays(1);
         // полночь по крону + день правила + два дня локации
         Assert.Equal(midnight.AddDays(3), order.ShipmentDateTime);
+    }
+
+    private static Guid AddLocation(RKNETDBContext db, string name, int? code = 12, int actual = 1)
+    {
+        var location = new Location { Guid = Guid.NewGuid(), Name = name, Actual = actual, AggregatorsCode = code };
+        db.Locations.Add(location);
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        return location.Guid;
+    }
+
+    private static OrderController.SaveShipmentOffsetRequest Offset(int? days) => new() { ShipmentDayOffset = days };
+
+    [Fact]
+    public async Task GetShipmentOffsets_ReturnsOrderableLocationsWithOffsetOfThatRule()
+    {
+        using var db = CreateDb();
+        var shifted = AddLocation(db, "Невский 87");
+        AddLocation(db, "Тореза 9");
+        AddLocation(db, "Кабинет № 410", code: null);
+        AddLocation(db, "Закрытая", actual: 0);
+        db.OfficeOrderLocationRules.AddRange(
+            new OfficeOrderLocationRule { LocationGuid = shifted, RuleId = RuleId, ShipmentDayOffset = 3 },
+            new OfficeOrderLocationRule { LocationGuid = shifted, RuleId = OtherRuleId, ShipmentDayOffset = 5 });
+        db.SaveChanges();
+
+        var result = await CreateController(db, role: AdminRole).GetShipmentOffsets(RuleId);
+
+        var dto = Assert.IsType<OrderController.ShipmentOffsetsDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal([("Невский 87", 3), ("Тореза 9", 0)], dto.Locations.Select(x => (x.Name, x.ShipmentDayOffset)));
+        // закрытие в полдень, отгрузка в ближайшую полночь: раньше доставить нельзя
+        Assert.Equal(0, dto.MinOffset);
+        Assert.Equal(TimeSpan.Zero, dto.BaseShipmentDateTime!.Value.TimeOfDay);
+    }
+
+    [Fact]
+    public async Task GetShipmentOffsets_LeavesDateEmptyWhenScheduleIsBroken()
+    {
+        using var db = CreateDb();
+        db.OfficeOrderRules.Single(x => x.Id == RuleId).ShipmentInterval = "нет";
+        db.SaveChanges();
+
+        var result = await CreateController(db, role: AdminRole).GetShipmentOffsets(RuleId);
+
+        var dto = Assert.IsType<OrderController.ShipmentOffsetsDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Null(dto.BaseShipmentDateTime);
+    }
+
+    [Fact]
+    public async Task SaveShipmentOffset_CreatesThenUpdatesOffsetOfOneRule()
+    {
+        using var db = CreateDb();
+        var location = AddLocation(db, "Невский 87");
+        var controller = CreateController(db, role: AdminRole);
+
+        Assert.IsType<NoContentResult>(await controller.SaveShipmentOffset(RuleId, location, Offset(2)));
+        Assert.IsType<NoContentResult>(await controller.SaveShipmentOffset(RuleId, location, Offset(1)));
+
+        var saved = Assert.Single(db.OfficeOrderLocationRules.AsNoTracking());
+        Assert.Equal((location, RuleId, 1), (saved.LocationGuid, saved.RuleId, saved.ShipmentDayOffset));
+
+        Assert.IsType<NoContentResult>(await controller.SaveShipmentOffset(RuleId, location, Offset(0)));
+        Assert.Equal(0, Assert.Single(db.OfficeOrderLocationRules.AsNoTracking()).ShipmentDayOffset);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-1)]
+    [InlineData(15)]
+    public async Task SaveShipmentOffset_RejectsMissingOrImpossibleOffset(int? days)
+    {
+        using var db = CreateDb();
+        var location = AddLocation(db, "Невский 87");
+
+        var result = await CreateController(db, role: AdminRole).SaveShipmentOffset(RuleId, location, Offset(days));
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Empty(db.OfficeOrderLocationRules);
+    }
+
+    [Fact]
+    public async Task SaveShipmentOffset_AllowsEarlierDayOnlyWhileItIsNotBeforeClosing()
+    {
+        using var db = CreateDb();
+        // закрытие в понедельник, доставка в четверг: запас три дня
+        db.OfficeOrderRules.Single(x => x.Id == OtherRuleId).ShipmentInterval = "0 0 * * 4";
+        db.SaveChanges();
+        var location = AddLocation(db, "Невский 87");
+        var controller = CreateController(db, role: AdminRole);
+
+        Assert.IsType<NoContentResult>(await controller.SaveShipmentOffset(OtherRuleId, location, Offset(-3)));
+        Assert.IsType<BadRequestObjectResult>(await controller.SaveShipmentOffset(OtherRuleId, location, Offset(-4)));
+    }
+
+    [Fact]
+    public async Task SaveShipmentOffset_ReturnsNotFoundForUnknownRuleOrLocation()
+    {
+        using var db = CreateDb();
+        var location = AddLocation(db, "Невский 87");
+        var controller = CreateController(db, role: AdminRole);
+
+        Assert.IsType<NotFoundObjectResult>(await controller.SaveShipmentOffset(99, location, Offset(1)));
+        Assert.IsType<NotFoundObjectResult>(await controller.SaveShipmentOffset(RuleId, Guid.NewGuid(), Offset(1)));
+    }
+
+    [Theory]
+    [InlineData(nameof(OrderController.GetShipmentOffsets))]
+    [InlineData(nameof(OrderController.SaveShipmentOffset))]
+    public void ShipmentOffsets_AreForSectionAdminOnly(string method)
+    {
+        var attribute = Assert.Single(typeof(OrderController).GetMethod(method)!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>());
+        Assert.Equal(AdminRole, attribute.Roles);
     }
 
     [Fact]

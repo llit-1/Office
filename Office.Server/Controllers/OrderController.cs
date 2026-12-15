@@ -23,6 +23,8 @@ public class OrderController : ControllerBase
     private const int PreviousOrdersPerLocation = 10;
     private const int UpcomingCreationDateTimes = 7;
     private const double QuantityTolerance = 1e-6;
+    private const int MaxEarlierShipmentDays = 6;
+    private const int MaxLaterShipmentDays = 14;
 
     private readonly RKNETDBContext _context;
     private readonly GlobalService _globalService;
@@ -125,6 +127,108 @@ public class OrderController : ControllerBase
         public List<DateTime> OrderShipmentDateTime { get; set; } = new();
     }
 
+    /// <summary>Сдвиги дня доставки по точкам для одного правила.</summary>
+    public class ShipmentOffsetsDto
+    {
+        /// <summary>Ближайшая доставка без сдвига точки; null — её не посчитать по расписанию правила.</summary>
+        public DateTime? BaseShipmentDateTime { get; set; }
+
+        /// <summary>При меньшем сдвиге доставка окажется раньше закрытия заказа.</summary>
+        public int MinOffset { get; set; }
+        public int MaxOffset { get; set; }
+        public List<LocationShipmentOffsetDto> Locations { get; set; } = [];
+    }
+
+    public class LocationShipmentOffsetDto
+    {
+        public Guid LocationGuid { get; set; }
+        public string Name { get; set; } = "";
+        public int ShipmentDayOffset { get; set; }
+    }
+
+    public class SaveShipmentOffsetRequest
+    {
+        /// <summary>null — поле не прислали: сдвиг не сбрасываем молча в ноль.</summary>
+        public int? ShipmentDayOffset { get; set; }
+    }
+
+    // GET: api/Order/rules/{ruleId}/shipment-offsets
+    // Все действующие точки с кодом ТТ, а не только точки администратора: настройки у раздела общие.
+    [Authorize(Roles = AdminRole)]
+    [HttpGet("rules/{ruleId:int}/shipment-offsets")]
+    public async Task<ActionResult<ShipmentOffsetsDto>> GetShipmentOffsets(int ruleId)
+    {
+        var rule = await _context.OfficeOrderRules.AsNoTracking().FirstOrDefaultAsync(x => x.Id == ruleId);
+        if (rule == null)
+            return NotFound(new { message = "Правило заказа не найдено." });
+
+        var offsets = await _context.OfficeOrderLocationRules.AsNoTracking()
+            .Where(x => x.RuleId == ruleId)
+            .ToDictionaryAsync(x => x.LocationGuid, x => x.ShipmentDayOffset);
+        var locations = await OrderLocations()
+            .OrderBy(x => x.Name)
+            .Select(x => new { x.Guid, x.Name })
+            .ToListAsync();
+
+        var (nearest, minOffset) = GetShipmentLimits(rule);
+        return Ok(new ShipmentOffsetsDto
+        {
+            BaseShipmentDateTime = nearest,
+            MinOffset = minOffset,
+            MaxOffset = MaxLaterShipmentDays,
+            Locations = locations
+                .Select(x => new LocationShipmentOffsetDto
+                {
+                    LocationGuid = x.Guid,
+                    Name = x.Name,
+                    ShipmentDayOffset = offsets.GetValueOrDefault(x.Guid)
+                })
+                .ToList()
+        });
+    }
+
+    // PUT: api/Order/rules/{ruleId}/locations/{locationGuid}/shipment-offset
+    [Authorize(Roles = AdminRole)]
+    [HttpPut("rules/{ruleId:int}/locations/{locationGuid:guid}/shipment-offset")]
+    public async Task<ActionResult> SaveShipmentOffset(int ruleId, Guid locationGuid, [FromBody] SaveShipmentOffsetRequest request)
+    {
+        if (request.ShipmentDayOffset is not int offset)
+            return BadRequest(new { message = "Укажите сдвиг доставки." });
+
+        var rule = await _context.OfficeOrderRules.AsNoTracking().FirstOrDefaultAsync(x => x.Id == ruleId);
+        if (rule == null)
+            return NotFound(new { message = "Правило заказа не найдено." });
+        if (!await OrderLocations().AnyAsync(x => x.Guid == locationGuid))
+            return NotFound(new { message = "Торговая точка не найдена." });
+
+        var (_, minOffset) = GetShipmentLimits(rule);
+        if (offset < minOffset || offset > MaxLaterShipmentDays)
+            return BadRequest(new { message = $"Сдвиг доставки может быть от {minOffset} до {MaxLaterShipmentDays} дн." });
+
+        var existing = await _context.OfficeOrderLocationRules
+            .FirstOrDefaultAsync(x => x.RuleId == ruleId && x.LocationGuid == locationGuid);
+        if (existing != null)
+            existing.ShipmentDayOffset = offset;
+        else if (offset != 0)
+            _context.OfficeOrderLocationRules.Add(new OfficeOrderLocationRule
+            {
+                RuleId = ruleId,
+                LocationGuid = locationGuid,
+                ShipmentDayOffset = offset
+            });
+
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Conflict(new { message = "Сдвиг этой точки только что изменил другой пользователь. Повторите сохранение." });
+        }
+
+        return NoContent();
+    }
+
     // GET: api/Order/rules/{ruleId}/items?actual=1
     [Authorize(Roles = OrderRoles.Editors)]
     [HttpGet("rules/{ruleId:int}/items")]
@@ -197,7 +301,10 @@ public class OrderController : ControllerBase
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         return Unauthorized();
-        var locations = await _globalService.GetUserLocationsAsync(userId);
+        // Точку без кода ТТ не предлагаем: заказ дублируется в FranchOrders по этому коду и без него не сохранится
+        var locations = (await _globalService.GetUserLocationsAsync(userId))
+            .Where(x => x.AggregatorsCode != null)
+            .ToList();
         // типы заказов — в порядке заведения (по Id): «завтра», «послезавтра», «за 3 дня», дальше остальные
         var rules = await _context.OfficeOrderRules.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         // с учётом роли: «Собственное управление» видит только позиции с AvaliableForNative = 1
@@ -590,6 +697,32 @@ public class OrderController : ControllerBase
         GlobalService.GetNextCronOccurrences(rule.ShipmentInterval, creationDateTime, 1) is [var shipment]
             ? shipment.AddDays(rule.DefaultShipmentDayOffset)
             : null;
+
+    /// <summary>Ближайшая доставка без сдвига точки и наименьший сдвиг, при котором доставка не раньше закрытия заказа.</summary>
+    private static (DateTime? Nearest, int MinOffset) GetShipmentLimits(OfficeOrderRule rule)
+    {
+        try
+        {
+            var shipments = GlobalService.GetNextCronOccurrences(rule.Interval, DateTime.Now, UpcomingCreationDateTimes)
+                .Select(creation => (Creation: creation, Shipment: GetShipmentDateTime(rule, creation)))
+                .ToList();
+            // у ежемесячных правил запас между закрытием и доставкой от месяца к месяцу разный — берём наименьший
+            var spareDays = shipments
+                .Where(x => x.Shipment != null)
+                .Select(x => (int)Math.Floor((x.Shipment!.Value - x.Creation).TotalDays))
+                .DefaultIfEmpty(0)
+                .Min();
+            return (shipments.Select(x => x.Shipment).FirstOrDefault(), -Math.Clamp(spareDays, 0, MaxEarlierShipmentDays));
+        }
+        catch (CronFormatException)
+        {
+            return (null, 0);
+        }
+    }
+
+    /// <summary>Точки, по которым оформляются заказы: без кода ТТ заказ не сохранить.</summary>
+    private IQueryable<Location> OrderLocations() =>
+        _context.Locations.AsNoTracking().Where(x => x.Actual == 1 && x.AggregatorsCode != null);
 
     private static string DisplayName(string? surname, string? name, string? patronymic, string login)
     {

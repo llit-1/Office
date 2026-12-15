@@ -1,4 +1,4 @@
-import { diffDays, mskToday, serverDay, serverMoment } from "./orders.rules";
+import { addDays, diffDays, mskToday, serverDay, serverMoment } from "./orders.rules";
 import type { ServerDateTime } from "./orders.types";
 
 const MSK = "Europe/Moscow";
@@ -17,12 +17,21 @@ export const formatMoment = (value: ServerDateTime | number) =>
   momentFormat.format(new Date(typeof value === "number" ? value : serverMoment(value))).replace(/\./g, "").replace(/,(?=\s\d{1,2}:)/, "");
 export const formatQuantity = (value: number) => numberFormat.format(value);
 
+const formatShortDay = (day: string) => `${weekdayFormat.format(dayToUtc(day))}, ${dayFormat.format(dayToUtc(day)).slice(0, 5)}`;
+
+/** «+1 день · вт, 15.12»: сдвиг и ближайшая доставка с ним. */
+export function formatOffset(offset: number, baseShipment: ServerDateTime | null) {
+  const days = `${Math.abs(offset)} ${plural(offset, "день", "дня", "дней")}`;
+  const label = offset === 0 ? "Без сдвига" : `${offset > 0 ? "+" : "−"}${days}`;
+  return baseShipment ? `${label} · ${formatShortDay(addDays(serverDay(baseShipment), offset))}` : label;
+}
+
 /** День без времени: «вт, 13.10» и подпись «завтра», если дата рядом. */
 export function formatDelivery(value: ServerDateTime, now: Date) {
   const day = serverDay(value);
   const distance = diffDays(day, mskToday(now));
   const relative = distance === 0 ? "сегодня" : distance === 1 ? "завтра" : distance === 2 ? "послезавтра" : distance === -1 ? "вчера" : "";
-  return { date: `${weekdayFormat.format(dayToUtc(day))}, ${dayFormat.format(dayToUtc(day)).slice(0, 5)}`, relative };
+  return { date: formatShortDay(day), relative };
 }
 
 export function plural(count: number, one: string, few: string, many: string) {

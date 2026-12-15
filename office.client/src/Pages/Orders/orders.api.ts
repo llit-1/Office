@@ -4,6 +4,7 @@ import { ApiError, get, getFriendlyErrorMessage, post, put } from "../../Service
 import type {
   CatalogGroup,
   CatalogItem,
+  DeliveryOffsets,
   Order,
   OrderContents,
   OrderDraft,
@@ -64,6 +65,13 @@ interface OrderContentsDto {
   orderCreationDateTime: ServerDateTime;
   orderShipmentDateTime: ServerDateTime;
   orderItems: ItemDto[] | null;
+}
+
+interface ShipmentOffsetsDto {
+  baseShipmentDateTime: ServerDateTime | null;
+  minOffset: number;
+  maxOffset: number;
+  locations: { locationGuid: string; name: string; shipmentDayOffset: number }[];
 }
 
 const toItem = (dto: ItemDto): CatalogItem => ({
@@ -188,4 +196,21 @@ export async function getCatalog(ruleId: number): Promise<CatalogGroup[]> {
 export async function saveItem(item: CatalogItem): Promise<CatalogItem> {
   const dto = toItemDto(item);
   return toItem(item.id ? await put<ItemDto>(`/Order/items/${item.id}`, dto) : await post<ItemDto>("/Order/items", dto));
+}
+
+/* ===== Дата доставки ===== */
+
+/** Сдвиг доставки у каждой торговой точки раздела. */
+export async function getDeliveryOffsets(ruleId: number): Promise<DeliveryOffsets> {
+  const dto = await get<ShipmentOffsetsDto>(`/Order/rules/${ruleId}/shipment-offsets`);
+  return {
+    baseShipment: dto.baseShipmentDateTime ?? null,
+    min: dto.minOffset,
+    max: dto.maxOffset,
+    stores: dto.locations.map((location) => ({ guid: location.locationGuid, name: location.name, offset: location.shipmentDayOffset })),
+  };
+}
+
+export async function saveDeliveryOffset(ruleId: number, storeGuid: string, offset: number): Promise<void> {
+  await put(`/Order/rules/${ruleId}/locations/${storeGuid}/shipment-offset`, { shipmentDayOffset: offset });
 }
