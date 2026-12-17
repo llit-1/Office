@@ -52,7 +52,7 @@ public interface ICalculatorLogSink
 public sealed class HttpCalculatorLogSink(IHttpClientFactory httpClientFactory, IConfiguration configuration) : ICalculatorLogSink
 {
     public const string HttpClientName = "CalculatorBuffer";
-    private const string DefaultUrl = "http://rknet-server:45732/Buffer";
+    private const string DefaultUrl = "http://rknet-new:45732/Buffer";
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
     public async Task SendAsync(CalculatorLogRecord entry, CancellationToken ct = default)

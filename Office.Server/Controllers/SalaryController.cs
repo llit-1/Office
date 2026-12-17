@@ -454,7 +454,7 @@ namespace Office.Server.Controllers
 
         private string BuildSalaryApiUrl(string relativePath)
         {
-            var baseUrl = _configuration["SalaryApi:BaseUrl"] ?? "http://rknet-server:1571/api";
+            var baseUrl = _configuration["SalaryApi:BaseUrl"] ?? "http://rknet-new:1571/api";
             return $"{baseUrl.TrimEnd('/')}/{relativePath.TrimStart('/')}";
         }
 
