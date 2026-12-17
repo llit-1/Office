@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рабочий лист · DeepSeek для Excel</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #e7eaed; color: #242a33; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+main { display: block; width: 360px; max-width: 100%; margin: 0 auto; padding: 26px 0; }
+figure { margin: 0 0 32px; }
+figcaption { display: block; padding: 0 4px 9px; font-size: 12px; color: #435062; font-weight: 600; }
+figcaption span { font: 12px Consolas, monospace; margin-right: 10px; }
+.pane { height: 640px; display: flex; flex-direction: column; background: #ffffff; color: #192923; box-shadow: 0 2px 6px rgba(0,0,0,.065), 0 10px 24px rgba(24,36,53,.08); }
+.screen, .chat { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.bar, .composer { flex: none; }
+h2, p, fieldset, legend { margin: 0; padding: 0; border: 0; }
+strong, th, legend, .field { font-weight: 600; }
+button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
+button { min-height: 32px; padding: 5px 13px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid #7a8a82; background: #ffffff; }
+button:hover { background: #f3f6f4; }
+button.primary { color: #ffffff; background: #106c46; border-color: transparent; }
+button.primary:hover { box-shadow: inset 0 0 0 80px rgba(0,0,0,.1); }
+button:disabled, button:disabled:hover { background: #dce8e1; color: #53665d; cursor: default; box-shadow: none; }
+button:focus, input:focus, select:focus, textarea:focus, summary:focus, .check input:focus + span, .mode input:focus + span { outline: 2px solid #125bae; outline-offset: 2px; }
+.glyph, .mark { flex: none; vertical-align: middle; }
+.mark { color: #106c46; }
+.bar, .brand, .actions, .head, .confirm, .composer-row, .who, .limit, .check, .entry, .ok, .suggest, .msg.error { display: flex; align-items: center; }
+.bar, .who, .limit, .composer-row { justify-content: space-between; }
+.bar { height: 54px; padding: 0 12px 0 17px; }
+.brand { font-size: 14px; font-weight: 600; letter-spacing: -.18px; min-height: 24px; }
+.brand .mark { margin-right: 9px; }
+.icon, .link { padding: 0; border: 0; background: transparent; }
+.icon { width: 32px; height: 32px; margin-left: 4px; }
+.icon:hover { background: #e4f4eb; color: #106c46; }
+.link { font-weight: 600; color: #106c46; }
+.link:hover { background: transparent; text-decoration: underline; }
+
+/* Вход и настройки */
+.hint, .status, .reasoning, .target { color: #53665d; }
+.hint { font-size: 13px; line-height: 1.5; }
+h2 { font-size: 24px; line-height: 1.28; letter-spacing: -.6px; font-weight: 600; }
+h2 + .hint { margin-top: 10px; }
+.login .hint { margin-bottom: 26px; }
+.field, .select { display: block; }
+.field, legend { font-size: 13px; }
+.field + .field { margin-top: 17px; }
+.field input, .field select { display: block; width: 100%; height: 40px; margin-top: 6px; border: 1px solid #7a8a82; color: #192923; background: #ffffff; padding: 0 11px; font-size: 14px; font-weight: 400; }
+.field input[type="password"] { letter-spacing: 2px; }
+.field input[aria-invalid] { border-color: #b22627; }
+.msg.error { margin-top: 9px; font-size: 13px; color: #b22627; }
+.error .glyph { margin-right: 6px; }
+.save { margin-top: 24px; min-height: 40px; width: 100%; font-size: 14px; }
+.settings h2 { margin-bottom: 24px; }
+.who { margin-bottom: 19px; font-size: 15px; }
+.usage, .check { font-size: 13px; }
+.limit span { font-weight: 600; color: #106c46; }
+.meter { background: #dce8e1; height: 6px; margin: 9px 0; border-radius: 3px; }
+.meter div { background: #106c46; width: 12%; height: 100%; border-radius: inherit; }
+.usage .hint { font-size: 12px; }
+.preferences { margin-top: 26px; }
+#modeHint { margin-top: 9px; }
+.check { position: relative; margin-top: 20px; padding: 6px 0; cursor: pointer; }
+.check input, .mode input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.check span { display: block; flex: none; width: 17px; height: 17px; line-height: 13px; text-align: center; border: 1px solid #7a8a82; border-radius: 4px; margin-right: 9px; }
+.check .glyph { visibility: hidden; }
+.check input:checked + span { background: #106c46; color: #ffffff; border-color: #106c46; }
+.check input:checked + span .glyph { visibility: visible; stroke-width: 2.6; }
+
+/* Чат */
+.suggestions { margin-top: 28px; }
+.suggest { font-weight: 400; font-size: 14px; text-align: left; }
+.suggest span { min-width: 0; }
+.suggest .glyph:last-child { margin-left: auto; }
+.msg { word-wrap: break-word; overflow-wrap: anywhere; }
+.msg.user { width: auto; width: fit-content; max-width: 95%; margin-left: auto; }
+.thread { padding: 16px; }
+.tool { font-size: 13px; }
+.head, .reasoning, .status { font-size: 12px; }
+.name, .target, code { font: 12px/1.5 Consolas, "Courier New", monospace; }
+.name { font-weight: bold; }
+.head .target { margin-left: 8px; }
+.head > .glyph { margin-right: 7px; color: #106c46; }
+.ok { margin-left: auto; color: #12683d; font-weight: 600; }
+.ok .glyph { margin-right: 3px; }
+.write p { margin: 5px 0 10px; font-size: 14px; font-weight: 600; }
+.confirm button + button { margin-left: 8px; }
+details, summary { display: block; }
+.reasoning { margin-bottom: 6px; }
+.reasoning summary { cursor: pointer; list-style: none; line-height: 28px; }
+.reasoning summary::-webkit-details-marker { display: none; }
+.reasoning .glyph { margin: -2px 4px 0 0; }
+.reasoning div { display: none; margin: 0 0 9px 5px; padding-left: 11px; border-left: 2px solid #dce4df; }
+.reasoning[open] div { display: block; }
+.reasoning[open] .glyph { transform: rotate(90deg); }
+code { padding: 2px 5px; color: #106c46; background: #e4f4eb; border-radius: 4px; font-size: 13px; white-space: nowrap; }
+table { margin-top: 11px; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 8px; text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 12px; color: #53665d; }
+td:last-child { font-weight: 600; }
+tr + tr td { border-top: 1px solid #dce4df; }
+
+/* Поле сообщения */
+.composer-row { margin-bottom: 9px; }
+.status i { display: inline-block; vertical-align: middle; margin: -2px 7px 0 0; width: 7px; height: 7px; border-radius: 50%; background: #106c46; }
+.secondary { display: flex; align-items: center; height: 32px; padding: 3px 10px; font-size: 12px; }
+.secondary .glyph { margin-right: 5px; }
+.entry { background: #ffffff; border: 1px solid #7a8a82; padding: 7px; }
+.entry textarea { flex: 1 1 auto; min-width: 0; width: 100%; padding: 6px 7px; border: 0; background: transparent; resize: none; overflow: auto; font-size: 14px; line-height: 20px; }
+textarea::-ms-input-placeholder { color: #53665d; }
+textarea::placeholder { color: #53665d; opacity: 1; }
+.send { flex: none; width: 32px; height: 32px; padding: 0; margin-left: 8px; }
+
+/* Рабочий лист */
+.bar { border-bottom: 1px solid #dce4df; }
+button, .field input, .field select { border-radius: 6px; }
+.login { padding: 82px 24px 24px; }
+.settings { padding: 32px 22px; }
+.account { border-bottom: 1px solid #dce4df; padding-bottom: 23px; }
+.select { position: relative; }
+.select select { appearance: none; padding-right: 36px; }
+.select select::-ms-expand { display: none; }
+.select .glyph { position: absolute; right: 12px; top: 12px; pointer-events: none; }
+.welcome { padding: 65px 20px 20px; }
+.empty h2 { font-size: 30px; letter-spacing: -.9px; }
+.suggest { width: 100%; padding: 13px 12px; border: 1px solid #dce4df; border-radius: 9px; box-shadow: 0 1px 2px rgba(13,50,31,.04); }
+.suggest + .suggest { margin-top: 9px; }
+.suggest .glyph:first-child { margin-right: 12px; color: #106c46; }
+.suggest .right { color: #53665d; }
+.suggest:hover { border-color: #106c46; background: #e4f4eb; }
+.msg.user { background: #e4f4eb; padding: 10px 13px; border-radius: 12px; }
+.read { padding: 9px 10px; background: #f3f6f4; border-radius: 8px; margin: 15px 0 8px; }
+table { border: 1px solid #dce4df; border-radius: 8px; overflow: hidden; }
+th { background: #f3f6f4; }
+th:first-child { border-top-left-radius: 7px; }
+th:last-child { border-top-right-radius: 7px; }
+th + th, td + td { border-left: 1px solid #dce4df; }
+thead + tbody tr:first-child td { border-top: 1px solid #dce4df; }
+.write { margin-top: 18px; padding: 12px; border-radius: 19px; background: #ffffff; border: 1px solid #7a8a82; }
+.composer { padding: 9px 16px 16px; }
+.entry { align-items: flex-end; border-radius: 14px; box-shadow: 0 2px 6px rgba(20,54,38,.06); }
+.entry textarea { height: 56px; }
+.entry:focus-within { border-color: #106c46; box-shadow: 0 0 0 1px #106c46; }
+.entry:focus-within textarea { outline: none; }
+
+/* Тёмная тема диалога */
+.pane.dark { background: #1b211f; color: #f2f6f4; }
+.dark button { border-color: #83968b; background: #242c28; }
+.dark .icon { background: transparent; }
+.dark button:hover { background: #28312d; }
+.dark button.primary { border-color: transparent; color: #103122; background: #83dfb1; }
+.dark button:disabled, .dark button:disabled:hover { background: #43554c; color: #b7c8bf; }
+.dark button:focus, .dark input:focus, .dark select:focus, .dark textarea:focus, .dark summary:focus { outline: 2px solid #99caff; }
+.dark .mark { color: #83dfb1; }
+.dark .icon:hover { background: #223e32; color: #83dfb1; }
+.dark .hint, .dark .status, .dark .reasoning, .dark .target { color: #b7c8bf; }
+.dark .head > .glyph { color: #83dfb1; }
+.dark .ok { color: #89e4ad; }
+.dark .reasoning div { border-left: 2px solid #414f48; }
+.dark code { color: #83dfb1; background: #223e32; }
+.dark th { color: #b7c8bf; }
+.dark tr + tr td { border-top: 1px solid #414f48; }
+.dark .status i { background: #83dfb1; }
+.dark .entry { background: #242c28; border-color: #83968b; }
+.dark textarea::-ms-input-placeholder { color: #b7c8bf; }
+.dark textarea::placeholder { color: #b7c8bf; }
+.dark .bar { border-bottom: 1px solid #414f48; }
+.dark .msg.user { background: #223e32; }
+.dark .read { background: #28312d; }
+.dark table { border: 1px solid #414f48; }
+.dark th { background: #28312d; }
+.dark th + th, .dark td + td { border-left: 1px solid #414f48; }
+.dark thead + tbody tr:first-child td { border-top: 1px solid #414f48; }
+.dark .write { background: #242c28; border: 1px solid #83968b; }
+.dark .entry:focus-within { border-color: #83dfb1; box-shadow: 0 0 0 1px #83dfb1; }
+
+@media (max-width: 339px) {
+  .thread { padding-left: 12px; padding-right: 12px; }
+  th, td { padding-left: 4px; padding-right: 4px; }
+  .settings { padding-left: 14px; padding-right: 14px; }
+  .suggest { font-size: 13px; }
+}
+@media (-ms-high-contrast: active), (forced-colors: active) {
+  .check input, .mode input { position: static; opacity: 1; width: 16px; height: 16px; margin-right: 6px; }
+  .check span { display: none; }
+  .mode span { display: inline-block; }
+  .meter { border: 1px solid WindowText; }
+  .meter div { border: 2px solid Highlight; }
+}
+</style>
+</head>
+<body>
+<main>
+<figure>
+  <figcaption><span>01</span>Вход через портал · ошибка</figcaption>
+  <section class="pane signin" aria-label="Вход через портал · ошибка">
+    <header class="bar"><div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="30" height="30" rx="7" fill="currentColor"/><path d="M7 8h18v16H7zM7 13h18M7 18.5h12M13 13v11" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path fill="#94efbb" stroke="currentColor" stroke-width="1.3" d="M20 17h8v9h-8z"/></svg>DeepSeek для Excel</div></header>
+    <div class="screen">
+      <form class="login" autocomplete="off">
+        <h2>Вход через портал</h2>
+        <p class="hint">Используйте учётную запись портала «ЛюдиЛюбят» с ролью «ИИ-ассистент».</p>
+        <label class="field">Логин<input type="text" value="a.volkova" autocomplete="username" spellcheck="false"></label>
+        <label class="field">Пароль<input type="password" value="0000000000" autocomplete="off" aria-invalid="true" aria-describedby="loginError"></label>
+        <p id="loginError" class="msg error" role="alert"><svg class="glyph error" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 1 1 0 18M12 7.5v5M12 16v.2"/></svg>Неверный логин или пароль</p>
+        <button type="button" class="primary save">Войти</button>
+      </form>
+    </div>
+  </section>
+</figure>
+<figure>
+  <figcaption><span>02</span>Новый чат</figcaption>
+  <section class="pane start" aria-label="Новый чат">
+    <header class="bar"><div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="30" height="30" rx="7" fill="currentColor"/><path d="M7 8h18v16H7zM7 13h18M7 18.5h12M13 13v11" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path fill="#94efbb" stroke="currentColor" stroke-width="1.3" d="M20 17h8v9h-8z"/></svg>DeepSeek для Excel</div><div class="actions"><button class="icon" aria-label="Новый чат" title="Новый чат"><svg class="glyph plus" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="icon" aria-label="Настройки" title="Настройки"><svg class="glyph gear" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M10 3h4l.6 2.4 2 .9 2.2-1.1 2 3.5-1.9 1.7v3.2l1.9 1.7-2 3.5-2.2-1.1-2 .9L14 21h-4l-.6-2.4-2-.9-2.2 1.1-2-3.5 1.9-1.7v-3.2L3.2 8.7l2-3.5 2.2 1.1 2-.9z M15.2 12a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0"/></svg></button></div></header>
+    <div class="chat welcome">
+      <div class="empty">
+        <h2>Чем помочь<br>с таблицей?</h2>
+        <p class="hint">Выделите ячейки и задайте вопрос.</p>
+        <div class="suggestions">
+          <button class="suggest"><svg class="glyph sheet" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M4 14.5h16M10 9v11"/></svg><span>Опиши структуру книги</span><svg class="glyph right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="suggest"><svg class="glyph sum" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M19 7V4H5l8 8-8 8h14v-3"/></svg><span>Подведи итоги по столбцам</span><svg class="glyph right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="suggest"><svg class="glyph chart" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M4 4v16h16M9 15v-3m5 3V5m5 10V9"/></svg><span>Построй диаграмму продаж</span><svg class="glyph right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="suggest"><svg class="glyph search" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0zm-2 5 6 6M10 7v3m0 3v.1"/></svg><span>Найди ошибки в формулах</span><svg class="glyph right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <footer class="composer" id="composer">
+      
+      <div class="entry">
+        <textarea rows="2" aria-label="Сообщение" placeholder="Спросите о книге…"></textarea>
+        <button class="primary send" aria-label="Отправить" title="Отправить"><svg class="glyph up" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </div>
+    </footer>
+  </section>
+</figure>
+<figure>
+  <figcaption><span>03</span>Диалог · подтверждение записи</figcaption>
+  <section class="pane active" aria-label="Диалог · подтверждение записи">
+    <header class="bar"><div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="30" height="30" rx="7" fill="currentColor"/><path d="M7 8h18v16H7zM7 13h18M7 18.5h12M13 13v11" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path fill="#94efbb" stroke="currentColor" stroke-width="1.3" d="M20 17h8v9h-8z"/></svg>DeepSeek для Excel</div><div class="actions"><button class="icon" aria-label="Новый чат" title="Новый чат"><svg class="glyph plus" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="icon" aria-label="Настройки" title="Настройки"><svg class="glyph gear" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M10 3h4l.6 2.4 2 .9 2.2-1.1 2 3.5-1.9 1.7v3.2l1.9 1.7-2 3.5-2.2-1.1-2 .9L14 21h-4l-.6-2.4-2-.9-2.2 1.1-2-3.5 1.9-1.7v-3.2L3.2 8.7l2-3.5 2.2 1.1 2-.9z M15.2 12a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0"/></svg></button></div></header>
+    <div class="chat thread">
+      <div class="msg user">Посчитай выручку в столбце B.</div>
+      <div class="tool read">
+        <div class="head"><span class="name">read_range</span> <span class="target">Лист1!A1:D20</span><span class="state ok"><svg class="glyph tick" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M4.5 12.5 10 18 20 6"/></svg>Готово</span></div>
+      </div>
+      <div class="msg assistant">
+        <details class="reasoning">
+          <summary><svg class="glyph right" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Рассуждения</summary>
+          <div>В столбце C указана цена, в D — количество. В строках 2–10 есть данные о товарах.</div>
+        </details>
+        <p>Умножу цену на количество в <strong>9 строках</strong>. Формула для B2 — <code>=C2*D2</code>.</p>
+        <table aria-label="Пример расчёта выручки">
+          <thead><tr><th>Товар</th><th>Цена</th><th>Шт.</th><th>Выручка</th></tr></thead>
+          <tbody>
+            <tr><td>Чай</td><td>250 ₽</td><td>12</td><td>3 000 ₽</td></tr>
+            <tr><td>Кофе</td><td>480 ₽</td><td>10</td><td>4 800 ₽</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tool write">
+        <div class="head"><svg class="glyph edit" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M15.5 5.5l3 3M4 20l4.4-1L21 6.4 17.6 3 5 15.6z"/></svg><span class="name">write_range</span> <span class="target">Лист1!B2:B10</span></div>
+        <p>Записать 9 формул в книгу?</p>
+        <div class="confirm"><button class="primary">Выполнить</button><button>Отмена</button></div>
+      </div>
+    </div>
+    <footer class="composer" id="composer-light">
+      <div class="composer-row"><span class="status" role="status"><i aria-hidden="true"></i>Работаю с книгой…</span><button class="secondary"><svg class="glyph stop" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Стоп</button></div>
+      <div class="entry">
+        <textarea rows="2" aria-label="Сообщение" placeholder="Спросите о книге…"></textarea>
+        <button class="primary send" aria-label="Отправить" title="Отправить" disabled><svg class="glyph up" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </div>
+    </footer>
+  </section>
+</figure>
+<figure>
+  <figcaption><span>04</span>Настройки</figcaption>
+  <section class="pane options" aria-label="Настройки">
+    <header class="bar"><div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="30" height="30" rx="7" fill="currentColor"/><path d="M7 8h18v16H7zM7 13h18M7 18.5h12M13 13v11" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path fill="#94efbb" stroke="currentColor" stroke-width="1.3" d="M20 17h8v9h-8z"/></svg>DeepSeek для Excel</div><div class="actions"><button class="icon" aria-label="Закрыть настройки" title="Закрыть настройки"><svg class="glyph close" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></header>
+    <div class="screen">
+      <section class="settings">
+        <h2>Настройки</h2>
+        <div class="account">
+          <div class="who"><strong>Анна Волкова</strong><button class="link">Выйти</button></div>
+          <div class="usage">
+            <div class="limit"><strong>Лимит на месяц</strong><span>12 %</span></div>
+            <div class="meter" role="progressbar" aria-label="Израсходовано токенов" aria-valuenow="120000" aria-valuemin="0" aria-valuemax="1000000"><div></div></div>
+            <p class="hint">Израсходовано 120 000 из 1 000 000 токенов</p>
+          </div>
+        </div>
+        <div class="preferences">
+          <label class="field">Режим
+          <span class="select"><select aria-describedby="modeHint"><option>Быстро</option><option>Думать</option></select><svg class="glyph down" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+        </label>
+          <p id="modeHint" class="hint">«Быстро» подходит для простых вопросов. «Думать» — для сложных расчётов.</p>
+          <label class="check"><input type="checkbox" checked><span><svg class="glyph tick" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M4.5 12.5 10 18 20 6"/></svg></span>Спрашивать перед изменением книги</label>
+        </div>
+        <button class="primary save">Сохранить</button>
+      </section>
+    </div>
+  </section>
+</figure>
+<figure>
+  <figcaption><span>05</span>Диалог · тёмная тема</figcaption>
+  <section class="pane active dark" aria-label="Диалог · тёмная тема">
+    <header class="bar"><div class="brand"><svg class="mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="30" height="30" rx="7" fill="currentColor"/><path d="M7 8h18v16H7zM7 13h18M7 18.5h12M13 13v11" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path fill="#94efbb" stroke="currentColor" stroke-width="1.3" d="M20 17h8v9h-8z"/></svg>DeepSeek для Excel</div><div class="actions"><button class="icon" aria-label="Новый чат" title="Новый чат"><svg class="glyph plus" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="icon" aria-label="Настройки" title="Настройки"><svg class="glyph gear" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M10 3h4l.6 2.4 2 .9 2.2-1.1 2 3.5-1.9 1.7v3.2l1.9 1.7-2 3.5-2.2-1.1-2 .9L14 21h-4l-.6-2.4-2-.9-2.2 1.1-2-3.5 1.9-1.7v-3.2L3.2 8.7l2-3.5 2.2 1.1 2-.9z M15.2 12a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0"/></svg></button></div></header>
+    <div class="chat thread">
+      <div class="msg user">Посчитай выручку в столбце B.</div>
+      <div class="tool read">
+        <div class="head"><span class="name">read_range</span> <span class="target">Лист1!A1:D20</span><span class="state ok"><svg class="glyph tick" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M4.5 12.5 10 18 20 6"/></svg>Готово</span></div>
+      </div>
+      <div class="msg assistant">
+        <details class="reasoning">
+          <summary><svg class="glyph right" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Рассуждения</summary>
+          <div>В столбце C указана цена, в D — количество. В строках 2–10 есть данные о товарах.</div>
+        </details>
+        <p>Умножу цену на количество в <strong>9 строках</strong>. Формула для B2 — <code>=C2*D2</code>.</p>
+        <table aria-label="Пример расчёта выручки">
+          <thead><tr><th>Товар</th><th>Цена</th><th>Шт.</th><th>Выручка</th></tr></thead>
+          <tbody>
+            <tr><td>Чай</td><td>250 ₽</td><td>12</td><td>3 000 ₽</td></tr>
+            <tr><td>Кофе</td><td>480 ₽</td><td>10</td><td>4 800 ₽</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tool write">
+        <div class="head"><svg class="glyph edit" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M15.5 5.5l3 3M4 20l4.4-1L21 6.4 17.6 3 5 15.6z"/></svg><span class="name">write_range</span> <span class="target">Лист1!B2:B10</span></div>
+        <p>Записать 9 формул в книгу?</p>
+        <div class="confirm"><button class="primary">Выполнить</button><button>Отмена</button></div>
+      </div>
+    </div>
+    <footer class="composer" id="composer-dark">
+      <div class="composer-row"><span class="status" role="status"><i aria-hidden="true"></i>Работаю с книгой…</span><button class="secondary"><svg class="glyph stop" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Стоп</button></div>
+      <div class="entry">
+        <textarea rows="2" aria-label="Сообщение" placeholder="Спросите о книге…"></textarea>
+        <button class="primary send" aria-label="Отправить" title="Отправить" disabled><svg class="glyph up" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </div>
+    </footer>
+  </section>
+</figure>
+</main>
+</body>
+</html>
