@@ -177,6 +177,30 @@ public class AssistantKnowledgeTests
         Assert.Empty(context.Sources);
     }
 
+    /// <summary>
+    /// Флаг «Папка на диске» создаёт для ООО "Ромашка" папку «ООО Ромашка»: кавычки в имени папки запрещены.
+    /// Пользователь с ТТ этого юрлица должен видеть её и в библиотеке, и в ассистенте.
+    /// </summary>
+    [Fact]
+    public async Task Entity_with_quotes_in_name_opens_its_folder_created_without_quotes()
+    {
+        await using var db = Library();
+        var entity = new Entity { Guid = Guid.NewGuid(), Name = "ООО \"Ромашка\"" };
+        var point = new Location { Guid = Guid.NewGuid(), Name = "Ромашка, Невский 1", Actual = 1 };
+        db.Entity.Add(entity);
+        db.Locations.Add(point);
+        db.LocationVersions.Add(new LocationVersion { Guid = Guid.NewGuid(), LocationGuid = point.Guid, Name = point.Name, Actual = 1 });
+        db.OfficeLocationRequisites.Add(new OfficeLocationRequisite { LocationGuid = point.Guid, EntityGuid = entity.Guid, Begin = DateTime.Today.AddYears(-1) });
+        var reader = db.OfficeUser.Find(UserId)!;
+        (reader.Locations ??= []).Add(point);
+        db.SaveChanges();
+        var user = User(ReferenceRole);
+
+        Assert.Contains(ForeignEntityDocId, await LibrarySearch(db, user, ReferenceId, "Ромашки"));
+        var assistantDocuments = await new AssistantKnowledgeAccess(db).DocumentsAsync(user, UserId, ReferenceId, CancellationToken.None);
+        Assert.Contains(assistantDocuments, x => x.Id == ForeignEntityDocId);
+    }
+
     [Fact]
     public async Task Without_library_access_the_model_gets_no_tools()
     {

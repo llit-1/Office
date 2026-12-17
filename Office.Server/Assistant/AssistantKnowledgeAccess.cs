@@ -146,6 +146,8 @@ public sealed class AssistantKnowledgeAccess(RKNETDBContext db)
         return documents.Where(predicate);
     }
 
+    // Сначала приводим к имени папки, как её создаёт флаг «Папка на диске» у организации (без кавычек и прочих
+    // недопустимых символов), иначе юрлицо ООО "Верона" не совпадёт со своей папкой «ООО Верона».
     private static string NormalizeAccessName(string? value) =>
-        value?.Replace(".", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
+        Office.Server.Locations.EntityFolderService.FolderName(value)?.Replace(".", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
 }
