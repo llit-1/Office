@@ -57,12 +57,21 @@ export type AssistantQuotaRow = {
   used: number;
   limit: number;
   isPersonal: boolean;
+  /** null: личного списка нет, режимы по ролям. */
+  allowedModels?: string[] | null;
+};
+
+/** Модель из настроек сервера и режимы, которые на ней работают. */
+export type AssistantModelOption = {
+  id: string;
+  modes: string;
 };
 
 export type AssistantQuotas = {
   defaultLimit: number;
   month: string;
   users: AssistantQuotaRow[];
+  models?: AssistantModelOption[];
 };
 
 /** Строки потока NDJSON от сервера при отправке сообщения. */

@@ -49,6 +49,27 @@ public sealed class AssistantOptions
     public AssistantModeOptions? FindMode(string? key) =>
         key is not null && Modes.TryGetValue(key, out var mode) ? mode : null;
 
+    /// <summary>Модель, на которой работает режим.</summary>
+    public string ModelOf(AssistantModeOptions mode) =>
+        string.IsNullOrWhiteSpace(mode.Model) ? Model.Trim() : mode.Model.Trim();
+
+    /// <summary>Все модели из режимов, без повторов, в порядке режимов.</summary>
+    public IReadOnlyList<string> ModelNames() =>
+        Modes.Values.Select(ModelOf).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>
+    /// Доступен ли режим. allowedModels null: личного списка нет, решают роли режима.
+    /// Иначе режим открыт, только если его модель в списке, роли режима не учитываются.
+    /// </summary>
+    public bool IsModeAllowed(AssistantModeOptions mode, System.Security.Claims.ClaimsPrincipal user, IReadOnlyCollection<string>? allowedModels) =>
+        allowedModels is null
+            ? mode.IsAllowedFor(user)
+            : allowedModels.Contains(ModelOf(mode), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Ключи режимов, доступных пользователю, в порядке из настроек.</summary>
+    public List<string> AllowedModeKeys(System.Security.Claims.ClaimsPrincipal user, IReadOnlyCollection<string>? allowedModels) =>
+        Modes.Where(x => IsModeAllowed(x.Value, user, allowedModels)).Select(x => x.Key).ToList();
+
     /// <summary>Необязательный прокси для запросов к провайдеру, если его заблокируют.</summary>
     public string? ProxyUrl { get; set; }
 

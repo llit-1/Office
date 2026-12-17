@@ -26,6 +26,31 @@ public sealed class AssistantQuota(RKNETDBContext db, IOptions<AssistantOptions>
         return new AssistantUsageDto(used, limit, month);
     }
 
+    /// <summary>
+    /// Модели, которые администратор открыл пользователю. null: личного списка нет
+    /// или в нём не осталось моделей из нынешних настроек, тогда действуют роли режимов.
+    /// </summary>
+    public async Task<IReadOnlyList<string>?> GetAllowedModelsAsync(int userId, CancellationToken cancellationToken)
+    {
+        var stored = await db.OfficeAssistantModelAccess.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .Select(x => x.Models)
+            .FirstOrDefaultAsync(cancellationToken);
+        return ParseModels(stored, options.Value);
+    }
+
+    public static IReadOnlyList<string>? ParseModels(string? stored, AssistantOptions settings)
+    {
+        if (string.IsNullOrWhiteSpace(stored)) return null;
+        var known = settings.ModelNames();
+        var models = stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(name => known.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)))
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return models.Count == 0 ? null : models;
+    }
+
     public async Task AddAsync(int userId, long tokens, CancellationToken cancellationToken)
     {
         if (tokens <= 0) return;

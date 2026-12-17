@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useNotifications } from "@toolpad/core";
 import { useDispatch } from "react-redux";
 import Input from "../../Components/Input/Input";
+import Select from "../../Components/Select/Select";
 import LoadingSpinner from "../../Components/LoadingSpinner/LoadingSpinner";
 import { callApi } from "../../Services/api";
 import { pathSet, visibleSet } from "../../Store/stateForBackButtonSlice";
 import { titleSet } from "../../Store/stateForPageTitleSlice";
-import { fetchAssistantQuotas, saveAssistantQuota } from "./assistant.api";
-import type { AssistantQuotaRow, AssistantQuotas } from "./assistant.types";
+import { fetchAssistantQuotas, saveAssistantModels, saveAssistantQuota } from "./assistant.api";
+import type { AssistantModelOption, AssistantQuotaRow, AssistantQuotas } from "./assistant.types";
 import { formatTokens, parseLimitInput } from "./assistant.utils";
 import styles from "./Assistant.module.css";
 
@@ -51,6 +52,40 @@ function LimitCell({ row, onSave }: LimitCellProps) {
   );
 }
 
+type ModelCellProps = {
+  row: AssistantQuotaRow;
+  models: AssistantModelOption[];
+  onSave: (userId: number, models: string[]) => Promise<boolean>;
+};
+
+/** Значение пункта: модели через запятую, пустое значит «по ролям». */
+function ModelCell({ row, models, onSave }: ModelCellProps) {
+  const current = (row.allowedModels ?? []).join(",");
+  const options = [
+    { value: "", label: "по умолчанию" },
+    ...models.map((model) => ({ value: model.id, label: `${model.id} (${model.modes})` })),
+  ];
+  if (models.length > 1) options.push({ value: models.map((model) => model.id).join(","), label: "все модели" });
+  // Сохранённое сочетание, которого нет среди пунктов, показывается как есть.
+  if (!options.some((option) => option.value === current)) options.push({ value: current, label: current.split(",").join(", ") });
+
+  return (
+    <Select
+      label={`Модели для ${row.fullName || row.login}`}
+      hideLabel
+      name={`models-${row.userId}`}
+      size="small"
+      wrapperClassName={styles.modelSelect}
+      value={current}
+      options={options}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (next !== current) void onSave(row.userId, next ? next.split(",") : []);
+      }}
+    />
+  );
+}
+
 /** Месячные лимиты токенов: у всех, кому выдан доступ к ассистенту. */
 export default function AssistantLimits() {
   const dispatch = useDispatch();
@@ -75,14 +110,22 @@ export default function AssistantLimits() {
     return result.ok;
   };
 
+  const saveModels = async (userId: number, models: string[]) => {
+    const result = await callApi(saveAssistantModels(userId, models), { notifications, successMessage: "Модели сохранены" });
+    if (result.ok) await load();
+    return result.ok;
+  };
+
   if (!quotas) {
     return <div className={styles.messagesEmpty}><LoadingSpinner /></div>;
   }
 
+  const models = quotas.models ?? [];
+
   return (
     <div className={styles.limitsPage}>
       <p className={styles.limitsNote}>
-        {`По умолчанию ${formatTokens(quotas.defaultLimit)} токенов в месяц. Пустое поле возвращает значение по умолчанию.`}
+        {`По умолчанию ${formatTokens(quotas.defaultLimit)} токенов в месяц. Пустое поле возвращает значение по умолчанию. Модели по умолчанию открыты по ролям режимов.`}
       </p>
 
       <table className={styles.limitsTable}>
@@ -91,6 +134,7 @@ export default function AssistantLimits() {
             <th>Сотрудник</th>
             <th>Израсходовано</th>
             <th>Лимит, токенов</th>
+            {models.length > 0 && <th>Модели</th>}
           </tr>
         </thead>
         <tbody>
@@ -99,6 +143,7 @@ export default function AssistantLimits() {
               <td>{row.fullName || row.login}</td>
               <td data-numeric="">{`${formatTokens(row.used)} из ${formatTokens(row.limit)}`}</td>
               <td><LimitCell row={row} onSave={save} /></td>
+              {models.length > 0 && <td><ModelCell row={row} models={models} onSave={saveModels} /></td>}
             </tr>
           ))}
         </tbody>

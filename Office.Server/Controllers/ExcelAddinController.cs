@@ -82,10 +82,17 @@ public partial class ExcelAddinController(
         if (inputChars > settings.MaxContextChars)
             return BadRequest(new { message = "Переписка слишком длинная для одного запроса. Начните новый чат кнопкой «＋»." });
 
-        var modeKey = string.IsNullOrWhiteSpace(request.Mode) ? AssistantModeOptions.Fast : request.Mode.Trim();
+        var allowedModels = await quota.GetAllowedModelsAsync(userId, cancellationToken);
+        var allowedModes = settings.AllowedModeKeys(User, allowedModels);
+        if (allowedModes.Count == 0)
+            return BadRequest(new { message = "Вам не открыта ни одна модель. Обратитесь к администратору ИИ-ассистента." });
+        // Без режима в запросе берётся быстрый, а если он закрыт, первый доступный.
+        var modeKey = string.IsNullOrWhiteSpace(request.Mode)
+            ? allowedModes.FirstOrDefault(x => string.Equals(x, AssistantModeOptions.Fast, StringComparison.OrdinalIgnoreCase)) ?? allowedModes[0]
+            : request.Mode.Trim();
         var modeSettings = settings.FindMode(modeKey);
         if (modeSettings is null) return BadRequest(new { message = "Такого режима нет." });
-        if (!modeSettings.IsAllowedFor(User)) return BadRequest(new { message = "Этот режим вам недоступен." });
+        if (!settings.IsModeAllowed(modeSettings, User, allowedModels)) return BadRequest(new { message = "Этот режим вам недоступен." });
 
         if (!settings.IsConfigured)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "ИИ-ассистент ещё не настроен: администратору нужно указать ключ API." });
@@ -115,7 +122,7 @@ public partial class ExcelAddinController(
         CancellationToken cancellationToken)
     {
         var mode = new AssistantModelMode(
-            string.IsNullOrWhiteSpace(modeSettings.Model) ? settings.Model : modeSettings.Model,
+            settings.ModelOf(modeSettings),
             modeSettings.Effort,
             modeSettings.MaxOutputTokens);
         var context = messages.Prepend(new AssistantChatMessage("system", ExcelAddinPrompt.System)).ToList();

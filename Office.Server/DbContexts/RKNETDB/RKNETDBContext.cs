@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Office.Server.DbContexts.RKNETDB.Models;
 
 namespace Office.Server.DbContexts.RKNETDB
@@ -329,6 +329,7 @@ namespace Office.Server.DbContexts.RKNETDB
         public DbSet<OfficeAssistantAttachment> OfficeAssistantAttachments { get; set; }
         public DbSet<OfficeAssistantQuota> OfficeAssistantQuotas { get; set; }
         public DbSet<OfficeAssistantUsage> OfficeAssistantUsage { get; set; }
+        public DbSet<OfficeAssistantModelAccess> OfficeAssistantModelAccess { get; set; }
         public DbSet<OfficeAssistantFile> OfficeAssistantFiles { get; set; }
         public DbSet<OfficeReportSetting> OfficeReportSettings { get; set; } // ссылки раздела «Отчёты»
         public DbSet<SaleObject> SaleObjects { get; set; } // позиции чеков R-Keeper

@@ -123,6 +123,12 @@ IF OBJECT_ID(N'[AI].[Usage]', N'U') IS NULL
         CONSTRAINT [PK_AI_Usage] PRIMARY KEY ([UserId], [Month])
     );
 
+IF OBJECT_ID(N'[AI].[ModelAccess]', N'U') IS NULL
+    CREATE TABLE [AI].[ModelAccess](
+        [UserId] int NOT NULL CONSTRAINT [PK_AI_ModelAccess] PRIMARY KEY,
+        [Models] nvarchar(400) NOT NULL
+    );
+
 IF COL_LENGTH(N'[AI].[Chats]', N'Mode') IS NULL
     ALTER TABLE [AI].[Chats] ADD [Mode] nvarchar(20) NOT NULL CONSTRAINT [DF_AI_Chats_Mode] DEFAULT N'fast';
 

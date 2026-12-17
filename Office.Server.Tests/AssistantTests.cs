@@ -190,9 +190,49 @@ public class AssistantTests
         Assert.False(model.Modes[1].Thinking);
         Assert.Equal("fast", (await db.OfficeAssistantChats.AsNoTracking().SingleAsync()).Mode);
 
-        var modes = Controller(db, 7).GetModes().Value!;
+        var modes = (await Controller(db, 7).GetModes(default)).Value!;
         Assert.Equal(["fast", "think"], modes.Select(x => x.Id));
-        Assert.Equal(["fast", "think", "deep"], Controller(db, 7, roles: "AssistantAdmin").GetModes().Value!.Select(x => x.Id));
+        Assert.Equal(["fast", "think", "deep"], (await Controller(db, 7, roles: "AssistantAdmin").GetModes(default)).Value!.Select(x => x.Id));
+    }
+
+    [Fact]
+    public async Task Personal_model_list_replaces_mode_roles()
+    {
+        var db = NewDb();
+        db.OfficeUser.Add(new OfficeUser { Id = 7, Login = "ivanov", Actual = 1 });
+        await db.SaveChangesAsync();
+        var admin = Controller(db, 1, roles: "AssistantAdmin");
+
+        Assert.IsType<NoContentResult>(await admin.SetModels(7, new(["DeepSeek-V4-Pro"]), default));
+        Assert.Equal("deepseek-v4-pro", (await db.OfficeAssistantModelAccess.AsNoTracking().SingleAsync()).Models);
+        Assert.Equal(["deep"], (await Controller(db, 7).GetModes(default)).Value!.Select(x => x.Id));
+
+        // Быстрый режим закрыт: запрос с ним отклоняется, а без режима чат идёт на открытой модели.
+        var model = new FakeModel();
+        model.Chunks.Add(new("Ок", null));
+        Assert.IsType<BadRequestObjectResult>(await Controller(db, 7, model).Send(new(null, "Привет", null, "fast"), default));
+        Assert.IsType<EmptyResult>(await Controller(db, 7, model).Send(new(null, "Привет", null), default));
+        Assert.Equal("deepseek-v4-pro", Assert.Single(model.Modes).Model);
+        Assert.Equal("deep", (await db.OfficeAssistantChats.AsNoTracking().SingleAsync()).Mode);
+
+        // Только flash закрывает глубокий режим даже администратору.
+        db.OfficeUser.Add(new OfficeUser { Id = 2, Login = "admin2", Actual = 1 });
+        await db.SaveChangesAsync();
+        await admin.SetModels(2, new(["deepseek-flash"]), default);
+        Assert.Equal(["fast", "think"], (await Controller(db, 2, roles: "AssistantAdmin").GetModes(default)).Value!.Select(x => x.Id));
+
+        Assert.IsType<BadRequestObjectResult>(await admin.SetModels(7, new(["gpt-5"]), default));
+        Assert.IsType<NoContentResult>(await admin.SetModels(7, new([]), default));
+        Assert.Null(await db.OfficeAssistantModelAccess.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == 7));
+        Assert.Equal(["fast", "think"], (await Controller(db, 7).GetModes(default)).Value!.Select(x => x.Id));
+    }
+
+    [Fact]
+    public void Stored_models_missing_from_settings_fall_back_to_roles()
+    {
+        Assert.Null(AssistantQuota.ParseModels("old-model", Settings()));
+        Assert.Null(AssistantQuota.ParseModels(null, Settings()));
+        Assert.Equal(["deepseek-flash"], AssistantQuota.ParseModels("old-model, DEEPSEEK-FLASH", Settings())!);
     }
 
     [Fact]
@@ -270,6 +310,7 @@ public class AssistantTests
             new OfficeUser { Id = 8, Login = "fired", Actual = 0, OfficeGroup = [group] },
             new OfficeUser { Id = 9, Login = "other", Actual = 1 });
         db.OfficeAssistantQuotas.Add(new OfficeAssistantQuota { UserId = 7, MonthlyTokenLimit = 3000 });
+        db.OfficeAssistantModelAccess.Add(new OfficeAssistantModelAccess { UserId = 7, Models = "deepseek-v4-pro" });
         db.OfficeAssistantUsage.Add(new OfficeAssistantUsage { UserId = 7, Month = new DateTime(2026, 12, 1), TokensUsed = 120 });
         await db.SaveChangesAsync();
 
@@ -278,6 +319,8 @@ public class AssistantTests
         var quotas = Assert.IsType<AssistantController.AssistantQuotasDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var row = Assert.Single(quotas.Users);
         Assert.Equal((7, "Иванов Иван", 120L, 3000L, true), (row.UserId, row.FullName, row.Used, row.Limit, row.IsPersonal));
+        Assert.Equal(["deepseek-v4-pro"], row.AllowedModels!);
+        Assert.Equal([("deepseek-flash", "Быстро, Думать"), ("deepseek-v4-pro", "Глубоко")], quotas.Models.Select(m => (m.Id, m.Modes)));
     }
 
     [Fact]
@@ -421,11 +464,11 @@ public class AssistantTests
     {
         // InMemory не знает реляционных имён таблиц; модель на SQL Server строится без подключения к базе.
         using var db = new RKNETDBContext(new DbContextOptionsBuilder<RKNETDBContext>().UseSqlServer("Server=unused").Options);
-        var types = new[] { typeof(OfficeAssistantChat), typeof(OfficeAssistantMessage), typeof(OfficeAssistantAttachment), typeof(OfficeAssistantQuota), typeof(OfficeAssistantUsage) };
+        var types = new[] { typeof(OfficeAssistantChat), typeof(OfficeAssistantMessage), typeof(OfficeAssistantAttachment), typeof(OfficeAssistantQuota), typeof(OfficeAssistantUsage), typeof(OfficeAssistantModelAccess) };
 
         var tables = types.Select(type => db.Model.FindEntityType(type)!).Select(entity => $"{entity.GetSchema()}.{entity.GetTableName()}");
 
-        Assert.Equal(["AI.Chats", "AI.Messages", "AI.Attachments", "AI.Quotas", "AI.Usage"], tables);
+        Assert.Equal(["AI.Chats", "AI.Messages", "AI.Attachments", "AI.Quotas", "AI.Usage", "AI.ModelAccess"], tables);
     }
 
     [Fact]

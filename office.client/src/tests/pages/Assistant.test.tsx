@@ -365,6 +365,35 @@ describe("Assistant limits", () => {
     await waitFor(() => expect(api.put).toHaveBeenLastCalledWith("/Assistant/quotas/7", { monthlyTokenLimit: null }));
   });
 
+  it("saves the models a user may work with and resets them to the default", async () => {
+    api.get.mockResolvedValue({
+      defaultLimit: 1_000_000,
+      month: "2026-12-01",
+      users: [{ userId: 7, login: "ivanov", fullName: "", used: 0, limit: 1_000_000, isPersonal: false, allowedModels: null }],
+      models: [
+        { id: "deepseek-flash", modes: "Быстро, Думать" },
+        { id: "deepseek-v4-pro", modes: "Глубоко" },
+      ],
+    });
+    api.put.mockResolvedValue(undefined);
+    renderPage(["AssistantAdmin"], "/Assistant/Limits");
+
+    await screen.findByLabelText("Лимит для ivanov");
+    const select = document.querySelector<HTMLSelectElement>('select[name="models-7"]')!;
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
+      "по умолчанию",
+      "deepseek-flash (Быстро, Думать)",
+      "deepseek-v4-pro (Глубоко)",
+      "все модели",
+    ]);
+
+    fireEvent.change(select, { target: { value: "deepseek-v4-pro" } });
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/Assistant/quotas/7/models", { models: ["deepseek-v4-pro"] }));
+
+    fireEvent.change(select, { target: { value: "deepseek-flash,deepseek-v4-pro" } });
+    await waitFor(() => expect(api.put).toHaveBeenLastCalledWith("/Assistant/quotas/7/models", { models: ["deepseek-flash", "deepseek-v4-pro"] }));
+  });
+
   it("does not save a value that is not a number", async () => {
     api.get.mockResolvedValue({
       defaultLimit: 1_000_000,

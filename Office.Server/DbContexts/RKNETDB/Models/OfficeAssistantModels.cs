@@ -94,6 +94,22 @@ public class OfficeAssistantQuota
     public long MonthlyTokenLimit { get; set; }
 }
 
+/// <summary>
+/// Личный список моделей, на которых пользователю разрешено работать. Нет строки, значит режимы
+/// доступны по ролям из настроек. Есть строка, значит открыты ровно режимы этих моделей, роли режима не учитываются.
+/// </summary>
+[Table("ModelAccess", Schema = AssistantDb.Schema)]
+public class OfficeAssistantModelAccess
+{
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public int UserId { get; set; }
+
+    /// <summary>Имена моделей через запятую, как в AssistantOptions: deepseek-flash, deepseek-v4-pro.</summary>
+    [MaxLength(400)]
+    public string Models { get; set; } = string.Empty;
+}
+
 /// <summary>Расход за месяц. Хранится отдельно от сообщений: удаление чата не возвращает лимит.</summary>
 [Table("Usage", Schema = AssistantDb.Schema)]
 public class OfficeAssistantUsage

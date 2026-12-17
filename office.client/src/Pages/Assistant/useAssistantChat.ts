@@ -165,7 +165,13 @@ export function useAssistantChat() {
     let usageReceived = false;
     try {
       await streamAssistantMessage(
-        { chatId: activeChatId, text: trimmed, attachmentIds: attachments.map((attachment) => attachment.id), mode },
+        {
+          chatId: activeChatId,
+          text: trimmed,
+          attachmentIds: attachments.map((attachment) => attachment.id),
+          // Режим, закрытый администратором, заменяется первым доступным: его же показывает ModeSelect.
+          mode: modes.length > 0 && !modes.some((item) => item.id === mode) ? modes[0].id : mode,
+        },
         {
           signal: abort.signal,
           onEvent: (event) => {
@@ -239,7 +245,7 @@ export function useAssistantChat() {
     // Остаток приходит в конце потока; после ошибки или остановки его надо спросить отдельно.
     if (!usageReceived) void loadUsage();
     return true;
-  }, [activeChatId, files, loadUsage, mode, notifications, sending]);
+  }, [activeChatId, files, loadUsage, mode, modes, notifications, sending]);
 
   return {
     chats,

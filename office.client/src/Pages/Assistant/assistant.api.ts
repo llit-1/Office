@@ -61,6 +61,11 @@ export function saveAssistantQuota(userId: number, monthlyTokenLimit: number | n
   return put<void>(`${BASE}/quotas/${userId}`, { monthlyTokenLimit });
 }
 
+/** Пустой список возвращает пользователю режимы по ролям. */
+export function saveAssistantModels(userId: number, models: string[]) {
+  return put<void>(`${BASE}/quotas/${userId}/models`, { models });
+}
+
 function isStreamEvent(value: unknown): value is AssistantStreamEvent {
   return typeof value === "object" && value !== null && "type" in value
     && ["start", "delta", "status", "file", "done", "error"].includes(String((value as { type: unknown }).type));

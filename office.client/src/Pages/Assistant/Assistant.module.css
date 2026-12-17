@@ -828,6 +828,10 @@
   width: 140px;
 }
 
+.modelSelect {
+  width: 260px;
+}
+
 @media (max-width: 767px) {
   .page {
     grid-template-columns: minmax(0, 1fr);

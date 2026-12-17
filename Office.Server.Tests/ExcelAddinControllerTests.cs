@@ -196,6 +196,24 @@ public class ExcelAddinControllerTests
     }
 
     [Fact]
+    public async Task Complete_RespectsPersonalModelList()
+    {
+        var db = AssistantTests.NewDb();
+        db.OfficeAssistantModelAccess.Add(new OfficeAssistantModelAccess { UserId = 7, Models = "deepseek-v4-pro" });
+        await db.SaveChangesAsync();
+        var model = new AssistantTests.FakeModel();
+
+        var rejected = await Controller(db, model).Complete(Ask("Привет", "fast"), CancellationToken.None);
+        Assert.Equal(400, Status(rejected));
+        Assert.Empty(model.Requests);
+
+        model.Chunks.Add(new("Ок", null));
+        var controller = Controller(db, model);
+        await controller.Complete(Ask("Привет"), CancellationToken.None);
+        Assert.Equal("deepseek-v4-pro", Assert.Single(model.Modes).Model);
+    }
+
+    [Fact]
     public async Task Complete_WithoutServerKey_Returns503()
     {
         using var db = AssistantTests.NewDb();

@@ -51,11 +51,24 @@ public class AssistantController(
 
     public sealed record AssistantSendRequest(int? ChatId, string? Text, int[]? AttachmentIds, string? Mode = null);
 
-    public sealed record AssistantQuotaRowDto(int UserId, string Login, string FullName, long Used, long Limit, bool IsPersonal);
+    /// <summary>AllowedModels null: личного списка нет, режимы по ролям.</summary>
+    public sealed record AssistantQuotaRowDto(int UserId, string Login, string FullName, long Used, long Limit, bool IsPersonal)
+    {
+        public IReadOnlyList<string>? AllowedModels { get; init; }
+    }
 
-    public sealed record AssistantQuotasDto(long DefaultLimit, DateTime Month, IReadOnlyList<AssistantQuotaRowDto> Users);
+    /// <summary>Модель из настроек и режимы, которые на ней работают.</summary>
+    public sealed record AssistantModelOptionDto(string Id, string Modes);
+
+    public sealed record AssistantQuotasDto(long DefaultLimit, DateTime Month, IReadOnlyList<AssistantQuotaRowDto> Users)
+    {
+        public IReadOnlyList<AssistantModelOptionDto> Models { get; init; } = [];
+    }
 
     public sealed record AssistantSetQuotaRequest(long? MonthlyTokenLimit);
+
+    /// <summary>Пустой или null список возвращает пользователя к режимам по ролям.</summary>
+    public sealed record AssistantSetModelsRequest(string[]? Models);
 
     [HttpGet("usage")]
     public async Task<ActionResult<AssistantUsageDto>> GetUsage(CancellationToken cancellationToken)
@@ -122,11 +135,16 @@ public class AssistantController(
 
     /// <summary>Режимы, которые этот пользователь может выбрать, в порядке из настроек.</summary>
     [HttpGet("modes")]
-    public ActionResult<List<AssistantModeDto>> GetModes() =>
-        options.Value.Modes
-            .Where(x => x.Value.IsAllowedFor(User))
+    public async Task<ActionResult<List<AssistantModeDto>>> GetModes(CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var settings = options.Value;
+        var allowedModels = await quota.GetAllowedModelsAsync(userId, cancellationToken);
+        return settings.Modes
+            .Where(x => settings.IsModeAllowed(x.Value, User, allowedModels))
             .Select(x => new AssistantModeDto(x.Key, x.Value.Title, x.Value.Description))
             .ToList();
+    }
 
     [HttpDelete("chats/{chatId:int}")]
     public async Task<IActionResult> DeleteChat(int chatId, CancellationToken cancellationToken)
@@ -220,13 +238,18 @@ public class AssistantController(
         if (!settings.IsConfigured)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "ИИ-ассистент ещё не настроен: администратору нужно указать ключ API." });
 
+        var allowedModels = await quota.GetAllowedModelsAsync(userId, cancellationToken);
+        var allowedModes = settings.AllowedModeKeys(User, allowedModels);
+        if (allowedModes.Count == 0)
+            return BadRequest(new { message = "Вам не открыта ни одна модель. Обратитесь к администратору ИИ-ассистента." });
+
         var requestedMode = request.Mode?.Trim();
         if (requestedMode is { Length: > 0 })
         {
             var requested = settings.FindMode(requestedMode);
             if (requested is null)
                 return BadRequest(new { message = "Такого режима нет." });
-            if (!requested.IsAllowedFor(User))
+            if (!settings.IsModeAllowed(requested, User, allowedModels))
                 return BadRequest(new { message = "Этот режим вам недоступен." });
         }
 
@@ -258,14 +281,18 @@ public class AssistantController(
         if (chat.Title.Length == 0)
             chat.Title = MakeTitle(text, attachments.Select(x => x.FileName).FirstOrDefault());
 
-        // Режим из запроса запоминается у чата. Сохранённый режим, который потом убрали или закрыли, становится быстрым.
+        // Режим из запроса запоминается у чата. Сохранённый режим, который потом убрали или закрыли,
+        // становится быстрым, а если закрыт и он, то первым доступным.
         if (requestedMode is { Length: > 0 })
             chat.Mode = requestedMode.ToLowerInvariant();
-        if (settings.FindMode(chat.Mode) is not { } chatMode || !chatMode.IsAllowedFor(User))
-            chat.Mode = AssistantModeOptions.Fast;
+        if (settings.FindMode(chat.Mode) is not { } chatMode || !settings.IsModeAllowed(chatMode, User, allowedModels))
+        {
+            var fallback = allowedModes.FirstOrDefault(x => string.Equals(x, AssistantModeOptions.Fast, StringComparison.OrdinalIgnoreCase)) ?? allowedModes[0];
+            chat.Mode = fallback.ToLowerInvariant();
+        }
         var modeSettings = settings.FindMode(chat.Mode) ?? new AssistantModeOptions();
         var mode = new AssistantModelMode(
-            string.IsNullOrWhiteSpace(modeSettings.Model) ? settings.Model : modeSettings.Model,
+            settings.ModelOf(modeSettings),
             modeSettings.Effort,
             modeSettings.MaxOutputTokens);
         chat.UpdatedAtUtc = now;
@@ -470,6 +497,10 @@ public class AssistantController(
         var used = await db.OfficeAssistantUsage.AsNoTracking()
             .Where(x => x.Month == month && userIds.Contains(x.UserId))
             .ToDictionaryAsync(x => x.UserId, x => x.TokensUsed, cancellationToken);
+        var settings = options.Value;
+        var storedModels = await db.OfficeAssistantModelAccess.AsNoTracking()
+            .Where(x => userIds.Contains(x.UserId))
+            .ToDictionaryAsync(x => x.UserId, x => x.Models, cancellationToken);
 
         var rows = users
             .Select(u => new AssistantQuotaRowDto(
@@ -478,10 +509,55 @@ public class AssistantController(
                 string.Join(" ", new[] { u.Surname, u.Name, u.Patronymic }.Where(p => !string.IsNullOrWhiteSpace(p))),
                 used.GetValueOrDefault(u.Id),
                 limits.TryGetValue(u.Id, out var limit) ? limit : defaultLimit,
-                limits.ContainsKey(u.Id)))
+                limits.ContainsKey(u.Id))
+            {
+                AllowedModels = AssistantQuota.ParseModels(storedModels.GetValueOrDefault(u.Id), settings),
+            })
             .OrderBy(x => string.IsNullOrEmpty(x.FullName) ? x.Login : x.FullName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        return Ok(new AssistantQuotasDto(defaultLimit, month, rows));
+        var models = settings.ModelNames()
+            .Select(name => new AssistantModelOptionDto(
+                name,
+                string.Join(", ", settings.Modes.Values
+                    .Where(m => string.Equals(settings.ModelOf(m), name, StringComparison.OrdinalIgnoreCase))
+                    .Select(m => m.Title))))
+            .ToList();
+        return Ok(new AssistantQuotasDto(defaultLimit, month, rows) { Models = models });
+    }
+
+    /// <summary>Модели, на которых пользователю разрешено работать. Пустой список возвращает режимы по ролям.</summary>
+    [HttpPut("quotas/{userId:int}/models")]
+    [Authorize(Roles = AssistantRoles.Admin)]
+    public async Task<IActionResult> SetModels(int userId, [FromBody] AssistantSetModelsRequest request, CancellationToken cancellationToken)
+    {
+        var known = options.Value.ModelNames();
+        var requested = (request.Models ?? []).Select(x => x?.Trim() ?? string.Empty).Where(x => x.Length > 0).ToList();
+        var models = new List<string>();
+        foreach (var name in requested)
+        {
+            var match = known.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+            if (match is null) return BadRequest(new { message = $"Модели «{name}» нет в настройках ассистента." });
+            if (!models.Contains(match, StringComparer.OrdinalIgnoreCase)) models.Add(match);
+        }
+        if (!await db.OfficeUser.AnyAsync(x => x.Id == userId, cancellationToken))
+            return NotFound(new { message = "Пользователь не найден." });
+
+        var row = await db.OfficeAssistantModelAccess.FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        if (models.Count == 0)
+        {
+            if (row is not null) db.OfficeAssistantModelAccess.Remove(row);
+        }
+        else if (row is null)
+        {
+            db.OfficeAssistantModelAccess.Add(new OfficeAssistantModelAccess { UserId = userId, Models = string.Join(",", models) });
+        }
+        else
+        {
+            row.Models = string.Join(",", models);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
     }
 
     /// <summary>Пустой лимит возвращает пользователя к общему значению по умолчанию.</summary>
