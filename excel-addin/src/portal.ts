@@ -160,7 +160,7 @@ export async function complete(
     body: JSON.stringify({ messages, tools, mode }),
     signal,
   });
-  if (!res.ok || !res.body) throw new PortalError(res.status, await messageOf(res, `Ошибка портала (${res.status}).`));
+  if (!res.ok) throw new PortalError(res.status, await messageOf(res, `Ошибка портала (${res.status}).`));
 
   let content = "";
   let reasoning = "";
@@ -194,6 +194,13 @@ export async function complete(
     }
   };
 
+  // Internet Explorer 11 (Excel 2016) cannot read a response as a stream: there the answer
+  // arrives whole when the model has finished.
+  if (!res.body || typeof TextDecoder === "undefined") {
+    for (const line of (await res.text()).split("\n")) if (line.trim()) handle(line.trim());
+    return finish();
+  }
+
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -209,10 +216,13 @@ export async function complete(
     }
   }
   if (buffer.trim()) handle(buffer.trim());
-  if (!done) throw new PortalError(0, "Связь с порталом оборвалась. Попробуйте ещё раз.");
+  return finish();
 
-  const message: CompletionResult["message"] = { role: "assistant", content };
-  if (reasoning) message.reasoning = reasoning;
-  if (toolCalls.length) message.toolCalls = toolCalls;
-  return { message, usage: (done as { usage?: Usage }).usage };
+  function finish(): CompletionResult {
+    if (!done) throw new PortalError(0, "Связь с порталом оборвалась. Попробуйте ещё раз.");
+    const message: CompletionResult["message"] = { role: "assistant", content };
+    if (reasoning) message.reasoning = reasoning;
+    if (toolCalls.length) message.toolCalls = toolCalls;
+    return { message, usage: (done as { usage?: Usage }).usage };
+  }
 }

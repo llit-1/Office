@@ -1,5 +1,4 @@
-import { marked } from "marked";
-import DOMPurify from "dompurify";
+import { renderPlainMarkdown } from "./plainMarkdown";
 import {
   complete,
   getModes,
@@ -14,7 +13,8 @@ import {
   type ToolCall,
   type Usage,
 } from "./portal";
-import { toolDefs, runTool, parseArgs, isToolName, WRITE_TOOLS, selectionContext, activeSheetName } from "./excelTools";
+import { availableTools, runTool, parseArgs, isToolName, WRITE_TOOLS, selectionContext, activeSheetName, type ToolName } from "./excelTools";
+import { icons } from "./icons";
 
 const MAX_STEPS = 30; // max model calls per user message
 const STORAGE_KEY = "excel-addin-settings";
@@ -47,14 +47,14 @@ let busy = false;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+// Browsers with ES modules get full Markdown; Internet Explorer 11 (Excel 2016) keeps the plain renderer.
+let render = renderPlainMarkdown;
+if ("noModule" in document.createElement("script")) {
+  import("./markdown").then((m) => (render = m.renderMarkdown)).catch(() => undefined);
+}
+
 function md(text: string): string {
-  // No images, media, forms or inline styles: model output must not be able to
-  // load remote resources (which could leak workbook data via URLs).
-  const html = DOMPurify.sanitize(marked.parse(text, { async: false }) as string, {
-    FORBID_TAGS: ["img", "image", "svg", "video", "audio", "source", "picture", "iframe", "object", "embed", "form", "input", "style", "link"],
-    FORBID_ATTR: ["style", "srcset", "background", "poster"],
-  });
-  return html;
+  return render(text);
 }
 
 function scrollDown() {
@@ -62,8 +62,13 @@ function scrollDown() {
   chat.scrollTop = chat.scrollHeight;
 }
 
+/** element.remove() and append() are missing in Internet Explorer 11 (Excel 2016). */
+function detach(el: Element | null) {
+  if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+
 function addEl(cls: string, html = ""): HTMLDivElement {
-  $("empty")?.remove();
+  detach($("empty"));
   const el = document.createElement("div");
   el.className = cls;
   el.innerHTML = html;
@@ -75,7 +80,7 @@ function addEl(cls: string, html = ""): HTMLDivElement {
 function setBusy(b: boolean, status = "") {
   busy = b;
   $<HTMLButtonElement>("send").disabled = b;
-  $("stop").hidden = !b;
+  $("composerRow").hidden = !b;
   $("status").textContent = status;
 }
 
@@ -88,23 +93,45 @@ function showScreen(screen: "loading" | "login" | "chat") {
   $("chat").hidden = !chat;
   $("composer").hidden = !chat;
   $("actions").hidden = !chat;
-  if (!chat) $("settings").hidden = true;
+  setSettingsOpen(false);
 }
 
-function formatUsage(u: Usage): string {
+/** Settings replace the conversation while open; the conversation stays in the DOM. */
+function setSettingsOpen(open: boolean) {
+  const chatShown = !$("actions").hidden;
+  $("settings").hidden = !open;
+  $("chat").hidden = open || !chatShown;
+  $("composer").hidden = open || !chatShown;
+  document.body.className = open ? "settings-open" : "";
+  $("toggleSettings").title = open ? "Закрыть настройки" : "Настройки";
+  $("toggleSettings").setAttribute("aria-label", $("toggleSettings").title);
+}
+
+function showUsage(u: Usage) {
   const fmt = (n: number) => n.toLocaleString("ru-RU");
-  return `Лимит на месяц: израсходовано ${fmt(u.used)} из ${fmt(u.limit)} токенов.`;
+  const share = u.limit > 0 ? Math.min(1, u.used / u.limit) : 1;
+  const percent = Math.round(share * 100);
+  $("usagePercent").textContent = percent === 0 && u.used > 0 ? "< 1 %" : `${percent} %`;
+  $("usageBar").style.width = `${share * 100}%`;
+  $("usageMeter").className = share >= 1 ? "meter full" : "meter";
+  $("usage").textContent = `Израсходовано ${fmt(u.used)} из ${fmt(u.limit)} токенов`;
+}
+
+function showUsageError(message: string) {
+  $("usagePercent").textContent = "";
+  $("usageBar").style.width = "0";
+  $("usage").textContent = message;
 }
 
 async function enterChat() {
   showScreen("chat");
   $("userName").textContent = userName;
   try {
-    $("usage").textContent = formatUsage(await getUsage());
+    showUsage(await getUsage());
     modes = await getModes();
   } catch (e) {
     if (e instanceof AuthRequiredError) return showScreen("login");
-    $("usage").textContent = (e as Error).message;
+    showUsageError((e as Error).message);
   }
   if (modes.length && !modes.some((m) => m.id === settings.mode)) settings.mode = modes[0].id;
 }
@@ -113,7 +140,7 @@ function requireLogin(message?: string) {
   showScreen("login");
   const err = $("loginError");
   err.hidden = !message;
-  err.textContent = message ?? "";
+  $("loginErrorText").textContent = message ?? "";
 }
 
 async function submitLogin(e: Event) {
@@ -127,7 +154,7 @@ async function submitLogin(e: Event) {
     $<HTMLInputElement>("loginPassword").value = "";
     await enterChat();
   } catch (ex) {
-    err.textContent = (ex as Error).message;
+    $("loginErrorText").textContent = (ex as Error).message;
     err.hidden = false;
   } finally {
     button.disabled = false;
@@ -155,8 +182,12 @@ function saveSettings() {
     confirmWrites: $<HTMLInputElement>("confirmWrites").checked,
     mode: $<HTMLSelectElement>("mode").value || defaults.mode,
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  $("settings").hidden = true;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    /* storage blocked: settings stay for this session */
+  }
+  setSettingsOpen(false);
 }
 
 // ---------- tool call UI ----------
@@ -165,6 +196,23 @@ function describeTarget(args: any): string {
   if (!args || typeof args !== "object") return "";
   const where = args.address ?? args.data_address ?? args.name ?? "";
   return [args.sheet, where].filter(Boolean).join("!");
+}
+
+const confirmQuestion: Partial<Record<ToolName, string>> = {
+  write_range: "Записать данные в книгу?",
+  format_range: "Изменить оформление ячеек?",
+  clear_range: "Очистить диапазон?",
+  manage_sheet: "Изменить листы книги?",
+  create_table: "Создать таблицу?",
+  create_chart: "Построить диаграмму?",
+  sort_range: "Отсортировать диапазон?",
+};
+
+function details(cls: string, summary: string): { el: HTMLElement; body: HTMLElement } {
+  const el = document.createElement("details");
+  el.className = cls;
+  el.innerHTML = `<summary>${icons.chevron}${summary}</summary><div></div>`;
+  return { el, body: el.querySelector("div") as HTMLElement };
 }
 
 function toolCard(call: ToolCall, args: any) {
@@ -176,30 +224,46 @@ function toolCard(call: ToolCall, args: any) {
   return {
     card,
     done(ok: boolean, label: string, detail?: string) {
-      state.textContent = label;
+      state.innerHTML = ok ? icons.tick : "";
+      state.appendChild(document.createTextNode(label));
       state.className = `state ${ok ? "ok" : "err"}`;
       if (detail) {
-        const d = document.createElement("details");
-        d.innerHTML = "<summary>подробности</summary><pre></pre>";
-        d.querySelector("pre")!.textContent = detail;
-        card.appendChild(d);
+        const d = details("", "подробности");
+        d.body.innerHTML = "<pre></pre>";
+        d.body.firstChild!.textContent = detail;
+        card.appendChild(d.el);
       }
     },
   };
 }
 
-function askConfirm(card: HTMLElement, args: unknown, signal: AbortSignal): Promise<boolean> {
+function askConfirm(card: HTMLElement, name: ToolName, args: unknown, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
-    const pre = document.createElement("pre");
-    pre.textContent = JSON.stringify(args, null, 2);
+    const head = card.querySelector(".head")!;
+    const mark = document.createElement("span");
+    mark.innerHTML = icons.edit;
+    const pen = mark.firstChild as Element;
+    head.insertBefore(pen, head.firstChild);
+    card.className = "tool write";
+    const ask = document.createElement("p");
+    ask.className = "ask";
+    ask.textContent = confirmQuestion[name] ?? "Изменить книгу?";
+    const more = details("", "что изменится");
+    more.body.innerHTML = "<pre></pre>";
+    more.body.firstChild!.textContent = JSON.stringify(args, null, 2);
     const box = document.createElement("div");
     box.className = "confirm";
-    box.innerHTML = `<button class="primary">Применить</button><button>Отклонить</button>`;
-    card.append(pre, box);
+    box.innerHTML = `<button class="primary" type="button">Выполнить</button><button type="button">Отмена</button>`;
+    card.appendChild(ask);
+    card.appendChild(more.el);
+    card.appendChild(box);
     scrollDown();
     const finish = (v: boolean) => {
-      pre.remove();
-      box.remove();
+      detach(pen);
+      detach(ask);
+      detach(more.el);
+      detach(box);
+      card.className = "tool";
       resolve(v);
     };
     const [yes, no] = box.querySelectorAll("button");
@@ -237,7 +301,7 @@ async function executeCall(call: ToolCall, signal: AbortSignal): Promise<string>
   }
   if (settings.confirmWrites && WRITE_TOOLS.has(name)) {
     $("status").textContent = "Ждёт подтверждения…";
-    const ok = await askConfirm(ui.card, parsed.args, signal);
+    const ok = await askConfirm(ui.card, name, parsed.args, signal);
     $("status").textContent = "Работаю…";
     if (!ok) {
       ui.done(false, "отклонено");
@@ -252,7 +316,7 @@ async function executeCall(call: ToolCall, signal: AbortSignal): Promise<string>
     const result = await runTool(name, parsed.args);
     const text = JSON.stringify(result);
     const isErr = !!(result && typeof result === "object" && "error" in (result as object));
-    ui.done(!isErr, isErr ? "ошибка" : "✓", text.length > 4000 ? text.slice(0, 4000) + "…" : text);
+    ui.done(!isErr, isErr ? "ошибка" : "Готово", text.length > 4000 ? text.slice(0, 4000) + "…" : text);
     return text;
   } catch (e: any) {
     const msg = e?.message ?? String(e);
@@ -290,16 +354,14 @@ async function send(text: string) {
 
       const result = await complete(
         history,
-        toolDefs,
+        availableTools(),
         settings.mode,
         {
           onReasoning: (t) => {
             if (!reasoningBox) {
-              const d = document.createElement("details");
-              d.className = "reasoning";
-              d.innerHTML = "<summary>Рассуждения</summary><div></div>";
-              wrap.insertBefore(d, body);
-              reasoningBox = d.querySelector("div");
+              const d = details("reasoning", "Рассуждения");
+              wrap.insertBefore(d.el, body);
+              reasoningBox = d.body;
             }
             reasoningBox!.textContent += t;
           },
@@ -320,9 +382,9 @@ async function send(text: string) {
       );
 
       history.push(result.message);
-      if (result.usage) $("usage").textContent = formatUsage(result.usage);
+      if (result.usage) showUsage(result.usage);
       body.innerHTML = md(result.message.content);
-      if (!result.message.content && !reasoningBox) wrap.remove();
+      if (!result.message.content && !reasoningBox) detach(wrap);
 
       const calls = result.message.toolCalls ?? [];
       if (!calls.length) break;
@@ -379,7 +441,7 @@ function wireSuggestions() {
     b.addEventListener("click", () => {
       if (busy) return;
       input.value = "";
-      void send(b.textContent ?? "");
+      void send((b.querySelector("span") ?? b).textContent ?? "");
     }),
   );
 }
@@ -404,9 +466,22 @@ Office.onReady(async () => {
   });
   $("stop").addEventListener("click", () => abort?.abort());
   $("toggleSettings").addEventListener("click", () => {
-    fillSettingsForm();
-    $("settings").hidden = !$("settings").hidden;
+    const open = $("settings").hidden;
+    if (open) fillSettingsForm();
+    setSettingsOpen(open);
   });
+  // Internet Explorer 11 has no <details>: toggle the open attribute by hand.
+  if (!("open" in document.createElement("details"))) {
+    $("chat").addEventListener("click", (e) => {
+      // parentNode, not parentElement: SVG nodes have no parentElement in IE11.
+      let el = e.target as Element | null;
+      while (el && el.tagName !== "SUMMARY") el = el.parentNode as Element | null;
+      const d = el?.parentNode as Element | undefined;
+      if (!d) return;
+      if (d.hasAttribute("open")) d.removeAttribute("open");
+      else d.setAttribute("open", "");
+    });
+  }
   $("mode").addEventListener("change", () => {
     $("modeHint").textContent = modes.find((m) => m.id === $<HTMLSelectElement>("mode").value)?.description ?? "";
   });

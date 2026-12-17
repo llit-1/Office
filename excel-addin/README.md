@@ -20,6 +20,18 @@
 По умолчанию любое изменение книги сначала показывается карточкой с кнопками **Применить / Отклонить**
 (отключается в настройках).
 
+## Версии Excel
+
+Одна надстройка, один манифест и одна ссылка для всех версий:
+- Excel из Microsoft 365 и Excel в браузере: полная версия панели, ответ печатается по мере генерации.
+- Excel 2016 без подписки (Office профессиональный плюс 2016 и т. п.): там есть только ExcelApi 1.1,
+  а панель показывает Internet Explorer 11. Он сам загружает старую сборку (`*-legacy.js`, ES5 с полифиллами),
+  ответ приходит целиком, разметка ответа упрощённая. Инструменты, которым нужен более новый Office.js,
+  модели не предлагаются: сортировка, ширина и автоподбор столбцов.
+
+Какие инструменты доступны, панель решает по `Office.context.requirements.isSetSupported("ExcelApi", ...)`
+в `src/excelTools.ts`.
+
 ## Установка для пользователей
 
 Надстройку раздаёт портал: `https://portal.ludilove.ru/excel/`, вход в портал для этого не нужен.
@@ -85,11 +97,14 @@ Office.Server (`http://localhost:7026`, другой адрес через пе�
 
 ```
 manifest.xml          манифест надстройки (кнопка на вкладке «Главная»)
-vite.config.ts        HTTPS dev-сервер + прокси /api на Office.Server
+vite.config.ts        HTTPS dev-сервер, прокси /api на Office.Server, старая сборка для IE11
 src/taskpane.html     разметка панели
 src/taskpane.ts       чат, цикл вызова инструментов, подтверждения
 src/portal.ts         вход в портал и потоковый запрос ответа модели
-src/excelTools.ts     инструменты Excel (Office.js) и их схемы
+src/excelTools.ts     инструменты Excel (Office.js), их схемы и выбор по версии Office.js
+src/schema.ts         описание схем аргументов и проверка (вместо zod: тот не работает в IE11)
+src/markdown.ts       полная разметка ответа (marked + DOMPurify), только в современных браузерах
+src/plainMarkdown.ts  упрощённая безопасная разметка для Excel 2016
 scripts/make-icons.mjs генерация иконок
 scripts/release.mjs   сборка в office.client/public/excel: манифест, install.cmd, uninstall.cmd
 ```

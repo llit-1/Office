@@ -17,17 +17,21 @@
   "license": "ISC",
   "dependencies": {
     "dompurify": "^3.5.1",
-    "marked": "^18.4.2",
-    "zod": "^4.6.7"
+    "marked": "^18.4.2"
   },
   "devDependencies": {
     "@types/dompurify": "^3.2.0",
     "@types/office-js": "^1.0.618",
+    "@vitejs/plugin-legacy": "^5.4.3",
+    "abortcontroller-polyfill": "^1.7.8",
     "office-addin-debugging": "^5.1.6",
     "office-addin-dev-certs": "^1.13.5",
     "office-addin-manifest": "^1.13.6",
+    "postcss-custom-properties": "^13.3.12",
+    "terser": "^5.51.4",
     "typescript": "^5.9.3",
-    "vite": "^5.4.21"
+    "vite": "^5.4.21",
+    "whatwg-fetch": "^3.6.20"
   },
   "private": true,
   "config": {

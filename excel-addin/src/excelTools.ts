@@ -1,16 +1,27 @@
-// Excel tools exposed to the model. Each tool: zod schema (validated before
-// running), JSON schema sent to the API, and an implementation via Office.js.
-import { z } from "zod";
+// Excel tools exposed to the model. Each tool: schema (validated before running,
+// sent to the model as JSON Schema) and an implementation via Office.js.
+// Excel 2016 without a subscription has only ExcelApi 1.1: tools and fields that need
+// more are not offered there, and the rest fall back to 1.1 calls.
+import { s, omitFields, type Schema } from "./schema";
 import type { ToolDef } from "./portal";
 
 const MAX_READ_CELLS = 5000;
 const MAX_WRITE_CELLS = 20000;
 
-const sheetField = z
+/** Is this ExcelApi requirement set available in the running Excel? */
+export function api(version: string): boolean {
+  try {
+    return Office.context.requirements.isSetSupported("ExcelApi", version);
+  } catch {
+    return false;
+  }
+}
+
+const sheetField = s
   .string()
   .optional()
   .describe("Worksheet name. Omit to use the active sheet. Can also be given inside address as 'Sheet1!A1:B2'.");
-const addressField = z.string().describe("A1-style address, e.g. 'A1', 'B2:D20', 'A:A' or 'Sheet1!A1:C5'.");
+const addressField = s.string().describe("A1-style address, e.g. 'A1', 'B2:D20', 'A:A' or 'Sheet1!A1:C5'.");
 
 type Cell = string | number | boolean | null;
 
@@ -63,88 +74,81 @@ function cellName(row: number, col: number): string {
 
 // ---------- tool definitions ----------
 
-const schemas = {
-  get_workbook_info: z.object({}).strict(),
-  read_range: z
-    .object({
+const schemas: Record<string, Schema> = {
+  get_workbook_info: s.object({}),
+  read_range: s.object({
       sheet: sheetField,
       address: addressField,
-      include_formulas: z.boolean().optional().describe("Also return formulas of cells that contain them (default true)."),
-      include_number_formats: z.boolean().optional().describe("Also return number formats (default false)."),
-    })
-    .strict(),
-  write_range: z
-    .object({
+      include_formulas: s.boolean().optional().describe("Also return formulas of cells that contain them (default true)."),
+      include_number_formats: s.boolean().optional().describe("Also return number formats (default false)."),
+    }),
+  write_range: s.object({
       sheet: sheetField,
       address: addressField.describe("Top-left cell (e.g. 'B2') or a range whose size matches values."),
-      values: z
-        .array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).min(1))
-        .min(1)
+      values: s
+        .array(s.array(s.union([s.string(), s.number(), s.boolean(), s.null()]), { min: 1 }), { min: 1 })
         .describe("2D array, rows of cells. Strings starting with '=' are written as formulas (use English function names and comma separators, e.g. '=SUM(A1:A10)'). null clears a cell."),
-    })
-    .strict(),
-  format_range: z
-    .object({
+    }),
+  format_range: s.object({
       sheet: sheetField,
       address: addressField,
-      bold: z.boolean().optional(),
-      italic: z.boolean().optional(),
-      font_color: z.string().optional().describe("Hex color like '#1F4E79'."),
-      fill_color: z.string().optional().describe("Hex color like '#DDEBF7', or 'none' to remove fill."),
-      font_size: z.number().optional(),
-      number_format: z.string().optional().describe("Excel number format, e.g. '#,##0.00', '0%', 'dd.mm.yyyy'."),
-      horizontal_alignment: z.enum(["Left", "Center", "Right", "General"]).optional(),
-      wrap_text: z.boolean().optional(),
-      borders: z.boolean().optional().describe("true = thin borders on all cell edges, false = remove borders."),
-      autofit_columns: z.boolean().optional(),
-      column_width: z.number().optional().describe("Column width in points."),
-    })
-    .strict(),
-  clear_range: z
-    .object({
+      bold: s.boolean().optional(),
+      italic: s.boolean().optional(),
+      font_color: s.string().optional().describe("Hex color like '#1F4E79'."),
+      fill_color: s.string().optional().describe("Hex color like '#DDEBF7', or 'none' to remove fill."),
+      font_size: s.number().optional(),
+      number_format: s.string().optional().describe("Excel number format, e.g. '#,##0.00', '0%', 'dd.mm.yyyy'."),
+      horizontal_alignment: s.enum(["Left", "Center", "Right", "General"]).optional(),
+      wrap_text: s.boolean().optional(),
+      borders: s.boolean().optional().describe("true = thin borders on all cell edges, false = remove borders."),
+      autofit_columns: s.boolean().optional(),
+      column_width: s.number().optional().describe("Column width in points."),
+    }),
+  clear_range: s.object({
       sheet: sheetField,
       address: addressField,
-      what: z.enum(["contents", "formats", "all"]).describe("What to clear."),
-    })
-    .strict(),
-  manage_sheet: z
-    .object({
-      action: z.enum(["add", "rename", "delete", "activate"]),
-      name: z.string().describe("Sheet name (for add: name of the new sheet)."),
-      new_name: z.string().optional().describe("New name, for action=rename."),
-    })
-    .strict(),
-  create_table: z
-    .object({
+      what: s.enum(["contents", "formats", "all"]).describe("What to clear."),
+    }),
+  manage_sheet: s.object({
+      action: s.enum(["add", "rename", "delete", "activate"]),
+      name: s.string().describe("Sheet name (for add: name of the new sheet)."),
+      new_name: s.string().optional().describe("New name, for action=rename."),
+    }),
+  create_table: s.object({
       sheet: sheetField,
       address: addressField,
-      has_headers: z.boolean(),
-      name: z.string().optional(),
-      style: z.string().optional().describe("Table style, e.g. 'TableStyleMedium2'."),
-    })
-    .strict(),
-  create_chart: z
-    .object({
+      has_headers: s.boolean(),
+      name: s.string().optional(),
+      style: s.string().optional().describe("Table style, e.g. 'TableStyleMedium2'."),
+    }),
+  create_chart: s.object({
       sheet: sheetField,
       data_address: addressField.describe("Source data range including headers."),
-      chart_type: z.enum(["ColumnClustered", "BarClustered", "Line", "LineMarkers", "Pie", "Doughnut", "Area", "XYScatter"]),
-      title: z.string().optional(),
-      position_cell: z.string().optional().describe("Top-left cell where the chart is placed, e.g. 'H2'."),
-    })
-    .strict(),
-  sort_range: z
-    .object({
+      chart_type: s.enum(["ColumnClustered", "BarClustered", "Line", "LineMarkers", "Pie", "Doughnut", "Area", "XYScatter"]),
+      title: s.string().optional(),
+      position_cell: s.string().optional().describe("Top-left cell where the chart is placed, e.g. 'H2'."),
+    }),
+  sort_range: s.object({
       sheet: sheetField,
       address: addressField.describe("Data range to sort (include headers if has_headers=true)."),
-      column_index: z.number().int().min(0).describe("0-based column index inside the range to sort by."),
-      ascending: z.boolean(),
-      has_headers: z.boolean(),
-    })
-    .strict(),
-  select_range: z.object({ sheet: sheetField, address: addressField }).strict(),
+      column_index: s.number({ int: true, min: 0 }).describe("0-based column index inside the range to sort by."),
+      ascending: s.boolean(),
+      has_headers: s.boolean(),
+    }),
+  select_range: s.object({ sheet: sheetField, address: addressField }),
 };
 
-export type ToolName = keyof typeof schemas;
+export type ToolName =
+  | "get_workbook_info"
+  | "read_range"
+  | "write_range"
+  | "format_range"
+  | "clear_range"
+  | "manage_sheet"
+  | "create_table"
+  | "create_chart"
+  | "sort_range"
+  | "select_range";
 
 const descriptions: Record<ToolName, string> = {
   get_workbook_info:
@@ -171,14 +175,24 @@ export const WRITE_TOOLS = new Set<ToolName>([
   "sort_range",
 ]);
 
-export const toolDefs: ToolDef[] = (Object.keys(schemas) as ToolName[]).map((name) => {
-  const json = z.toJSONSchema(schemas[name]) as Record<string, unknown>;
-  delete json.$schema;
-  return { name, description: descriptions[name], parameters: json };
-});
+/** Schema of a tool in this Excel, or null if the tool needs API it lacks. */
+function schemaFor(name: ToolName): Schema | null {
+  if (name === "sort_range" && !api("1.2")) return null;
+  // Column width and autofit appeared in ExcelApi 1.2.
+  if (name === "format_range" && !api("1.2")) return omitFields(schemas.format_range, ["column_width", "autofit_columns"]);
+  return schemas[name];
+}
+
+/** Tools this Excel can run, in the shape the model gets them. Call after Office.onReady. */
+export function availableTools(): ToolDef[] {
+  return (Object.keys(descriptions) as ToolName[]).flatMap((name) => {
+    const schema = schemaFor(name);
+    return schema ? [{ name, description: descriptions[name], parameters: schema.json }] : [];
+  });
+}
 
 export function isToolName(n: string): n is ToolName {
-  return Object.prototype.hasOwnProperty.call(schemas, n);
+  return Object.prototype.hasOwnProperty.call(descriptions, n) && schemaFor(n as ToolName) !== null;
 }
 
 /** Validates raw JSON arguments. Returns parsed args or an error string. */
@@ -189,9 +203,11 @@ export function parseArgs(name: ToolName, raw: string): { ok: true; args: any } 
   } catch (e) {
     return { ok: false, error: `Arguments are not valid JSON: ${(e as Error).message}` };
   }
-  const r = schemas[name].safeParse(obj);
-  if (!r.success) return { ok: false, error: `Invalid arguments: ${r.error.message}` };
-  return { ok: true, args: r.data };
+  const schema = schemaFor(name);
+  if (!schema) return { ok: false, error: `Tool ${name} is not available in this Excel version.` };
+  const error = schema.check(obj, "");
+  if (error) return { ok: false, error: `Invalid arguments: ${error}` };
+  return { ok: true, args: obj };
 }
 
 // ---------- implementations ----------
@@ -206,10 +222,10 @@ export async function runTool(name: ToolName, a: any): Promise<unknown> {
         const range = getRange(ctx, a.sheet, a.address);
         // Whole columns/rows ("A:C", "1:5") are clipped to their used part;
         // bounded ranges are read exactly as requested.
-        const target = isUnbounded(a.address) ? range.getUsedRangeOrNullObject(true) : range;
+        const target = isUnbounded(a.address) ? await usedPart(ctx, range) : range;
+        if (!target) return { address: a.address, empty: true };
         target.load("address,rowCount,columnCount");
         await ctx.sync();
-        if (target.isNullObject) return { address: a.address, empty: true };
         const cells = target.rowCount * target.columnCount;
         if (cells > MAX_READ_CELLS)
           return { error: `Range ${target.address} has ${cells} cells, more than ${MAX_READ_CELLS}. Read it in smaller chunks.` };
@@ -236,15 +252,14 @@ export async function runTool(name: ToolName, a: any): Promise<unknown> {
         if (values.some((r) => r.length !== cols)) return { error: "All rows of values must have the same length." };
         if (values.length * cols > MAX_WRITE_CELLS) return { error: `Too many cells (max ${MAX_WRITE_CELLS} per call).` };
         const given = getRange(ctx, a.sheet, a.address);
-        given.load("rowCount,columnCount");
+        given.load("address,rowCount,columnCount");
         await ctx.sync();
         const single = given.rowCount === 1 && given.columnCount === 1;
         if (!single && (given.rowCount !== values.length || given.columnCount !== cols))
           return {
             error: `Address ${a.address} is ${given.rowCount}x${given.columnCount} but values are ${values.length}x${cols}. Give the top-left cell or a range of the same size.`,
           };
-        const anchor = given.getCell(0, 0);
-        const target = anchor.getResizedRange(values.length - 1, cols - 1);
+        const target = resized(given, values.length, cols);
         target.formulas = values.map((r) => r.map((v) => (v === null ? "" : v))) as any;
         target.load("address");
         target.select();
@@ -278,8 +293,8 @@ export async function runTool(name: ToolName, a: any): Promise<unknown> {
             if (a.borders) b.weight = "Thin";
           }
         }
-        if (a.column_width) f.columnWidth = a.column_width;
-        if (a.autofit_columns) f.autofitColumns();
+        if (a.column_width && api("1.2")) f.columnWidth = a.column_width;
+        if (a.autofit_columns && api("1.2")) f.autofitColumns();
         range.load("address");
         await ctx.sync();
         return { ok: true, formatted: range.address };
@@ -353,18 +368,86 @@ export async function runTool(name: ToolName, a: any): Promise<unknown> {
   });
 }
 
+/** Range of rows x cols starting at the top-left cell of a loaded range (ExcelApi 1.1 only). */
+function resized(range: Excel.Range, rows: number, cols: number): Excel.Range {
+  const tl = topLeft(range.address);
+  const address = rows === 1 && cols === 1
+    ? cellName(tl.row, tl.col)
+    : `${cellName(tl.row, tl.col)}:${cellName(tl.row + rows - 1, tl.col + cols - 1)}`;
+  return range.worksheet.getRange(address);
+}
+
+/**
+ * Used part of a range (pass worksheet.getRange() for a whole sheet), or null when it is empty. ExcelApi 1.4 has a null object for that;
+ * before it getUsedRange throws on an empty sheet, so it gets its own sync.
+ */
+async function usedPart(ctx: Excel.RequestContext, range: Excel.Range): Promise<Excel.Range | null> {
+  if (api("1.4")) {
+    const used = range.getUsedRangeOrNullObject(true);
+    used.load("address");
+    await ctx.sync();
+    return used.isNullObject ? null : used;
+  }
+  try {
+    const used = api("1.2") ? range.getUsedRange(true) : range.getUsedRange();
+    used.load("address");
+    await ctx.sync();
+    return used;
+  } catch (e: any) {
+    // Only "nothing used" means empty; a missing sheet or a bad address must reach the model.
+    if (e?.code === "ItemNotFound" && (await exists(ctx, range))) return null;
+    throw e;
+  }
+}
+
+/** Does the range itself resolve (its sheet exists, the address is valid)? */
+async function exists(ctx: Excel.RequestContext, range: Excel.Range): Promise<boolean> {
+  try {
+    range.load("address");
+    await ctx.sync();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Address of the current selection: several areas where Excel can tell, else the active one. */
+async function selectionAddress(ctx: Excel.RequestContext): Promise<string> {
+  try {
+    const sel = api("1.9") ? ctx.workbook.getSelectedRanges() : ctx.workbook.getSelectedRange();
+    sel.load("address");
+    await ctx.sync();
+    return sel.address;
+  } catch {
+    // Before ExcelApi 1.9 a selection of several areas cannot be read.
+    return "unknown (several areas selected)";
+  }
+}
+
 async function workbookInfo(ctx: Excel.RequestContext) {
   const wb = ctx.workbook;
   const sheets = wb.worksheets;
   sheets.load("items/name,items/visibility");
   const active = sheets.getActiveWorksheet();
   active.load("name");
-  const sel = wb.getSelectedRanges();
-  sel.load("address");
   const names = wb.names;
-  names.load("items/name,items/formula");
+  // NamedItem.formula is ExcelApi 1.7; value is there from 1.1.
+  const namedField = api("1.7") ? "formula" : "value";
+  names.load(`items/name,items/${namedField}`);
   await ctx.sync();
+  const selection = await selectionAddress(ctx);
+  const sheetInfo = api("1.4") ? await sheetsBatched(ctx, sheets) : await sheetsOneByOne(ctx, sheets);
 
+  return {
+    active_sheet: active.name,
+    selection,
+    sheets: sheetInfo,
+    named_ranges: names.items.map((n) => ({ name: n.name, refers_to: (n as any)[namedField] })),
+  };
+}
+
+/** ExcelApi 1.4+: all sheets in three round trips. */
+async function sheetsBatched(ctx: Excel.RequestContext, sheets: Excel.WorksheetCollection) {
   const used = sheets.items.map((ws) => {
     const u = ws.getUsedRangeOrNullObject(true);
     u.load("address,rowCount,columnCount");
@@ -373,35 +456,56 @@ async function workbookInfo(ctx: Excel.RequestContext) {
     return { ws, u, t };
   });
   await ctx.sync();
-
-  const previews = used.map(({ u }) => {
-    if (u.isNullObject) return null;
-    const p = u.getCell(0, 0).getResizedRange(Math.min(u.rowCount, 3) - 1, Math.min(u.columnCount, 20) - 1);
-    p.load("values");
-    return p;
-  });
-  const tableRanges = used.map(({ t }) =>
-    t.items.map((tb) => {
+  const rows = used.map(({ ws, u, t }) => {
+    const preview = u.isNullObject ? null : resized(u, Math.min(u.rowCount, 3), Math.min(u.columnCount, 20));
+    preview?.load("values");
+    const tables = t.items.map((tb) => {
       const r = tb.getRange();
       r.load("address");
       return { name: tb.name, r };
-    }),
-  );
+    });
+    return { ws, used: u.isNullObject ? null : u, preview, tables };
+  });
   await ctx.sync();
+  return rows.map(describeSheet);
+}
 
+/** ExcelApi 1.1: an empty sheet makes getUsedRange throw, so each sheet is read on its own. */
+async function sheetsOneByOne(ctx: Excel.RequestContext, sheets: Excel.WorksheetCollection) {
+  const sheetInfo = [];
+  for (const ws of sheets.items) {
+    const used = await usedPart(ctx, ws.getRange());
+    const tables = ws.tables;
+    tables.load("items/name");
+    if (used) used.load("address,rowCount,columnCount");
+    await ctx.sync();
+    const preview = used ? resized(used, Math.min(used.rowCount, 3), Math.min(used.columnCount, 20)) : null;
+    preview?.load("values");
+    const tableRanges = tables.items.map((tb) => {
+      const r = tb.getRange();
+      r.load("address");
+      return { name: tb.name, r };
+    });
+    await ctx.sync();
+    sheetInfo.push(describeSheet({ ws, used, preview, tables: tableRanges }));
+  }
+  return sheetInfo;
+}
+
+function describeSheet(x: {
+  ws: Excel.Worksheet;
+  used: Excel.Range | null;
+  preview: Excel.Range | null;
+  tables: { name: string; r: Excel.Range }[];
+}) {
   return {
-    active_sheet: active.name,
-    selection: sel.address,
-    sheets: used.map(({ ws, u }, i) => ({
-      name: ws.name,
-      visibility: ws.visibility,
-      used_range: u.isNullObject ? null : u.address,
-      rows: u.isNullObject ? 0 : u.rowCount,
-      columns: u.isNullObject ? 0 : u.columnCount,
-      first_rows_preview: previews[i]?.values ?? null,
-      tables: tableRanges[i].map((x) => ({ name: x.name, address: x.r.address })),
-    })),
-    named_ranges: names.items.map((n) => ({ name: n.name, refers_to: n.formula })),
+    name: x.ws.name,
+    visibility: x.ws.visibility,
+    used_range: x.used ? x.used.address : null,
+    rows: x.used ? x.used.rowCount : 0,
+    columns: x.used ? x.used.columnCount : 0,
+    first_rows_preview: x.preview ? x.preview.values : null,
+    tables: x.tables.map((t) => ({ name: t.name, address: t.r.address })),
   };
 }
 
@@ -411,10 +515,8 @@ export async function selectionContext(): Promise<string> {
     return await Excel.run(async (ctx) => {
       const ws = ctx.workbook.worksheets.getActiveWorksheet();
       ws.load("name");
-      const sel = ctx.workbook.getSelectedRanges();
-      sel.load("address");
       await ctx.sync();
-      return `[Excel context: active sheet "${ws.name}", selection ${sel.address}]`;
+      return `[Excel context: active sheet "${ws.name}", selection ${await selectionAddress(ctx)}]`;
     });
   } catch {
     return "";
