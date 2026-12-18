@@ -178,14 +178,20 @@ public class AssistantKnowledgeTests
     }
 
     /// <summary>
-    /// Флаг «Папка на диске» создаёт для ООО "Ромашка" папку «ООО Ромашка»: кавычки в имени папки запрещены.
+    /// В справочнике юрлицо пишут с кавычками любого вида, точками и лишними пробелами, а папку создают как «ООО Ромашка».
     /// Пользователь с ТТ этого юрлица должен видеть её и в библиотеке, и в ассистенте.
     /// </summary>
-    [Fact]
-    public async Task Entity_with_quotes_in_name_opens_its_folder_created_without_quotes()
+    [Theory]
+    [InlineData("ООО \"Ромашка\"")]
+    [InlineData("ООО «Ромашка»")]
+    [InlineData("О.О.О. „Ромашка“")]
+    [InlineData("ООО  'Ромашка'.")]
+    [InlineData("ООО\u00A0«Ромашка»")]
+    [InlineData("ооо ромашка")]
+    public async Task Entity_with_quotes_in_name_opens_its_folder_created_without_quotes(string entityName)
     {
         await using var db = Library();
-        var entity = new Entity { Guid = Guid.NewGuid(), Name = "ООО \"Ромашка\"" };
+        var entity = new Entity { Guid = Guid.NewGuid(), Name = entityName };
         var point = new Location { Guid = Guid.NewGuid(), Name = "Ромашка, Невский 1", Actual = 1 };
         db.Entity.Add(entity);
         db.Locations.Add(point);

@@ -838,7 +838,7 @@ public class KnowledgeLibraryController(
     // Сначала приводим к имени папки, как её создаёт флаг «Папка на диске» у организации (без кавычек и прочих
     // недопустимых символов), иначе юрлицо ООО "Верона" не совпадёт со своей папкой «ООО Верона».
     private static string NormalizeAccessName(string? value) =>
-        Office.Server.Locations.EntityFolderService.FolderName(value)?.Replace(".", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
+        Office.Server.KnowledgeLibrary.KnowledgeLibraryAccessName.Key(value);
 
     private string? ValidateForm(KnowledgeSectionForm form)
     {
